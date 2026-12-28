@@ -1721,3 +1721,237 @@ dialog #toast {
     left: 161px;
   }
 }
+
+[hidden] {
+  display: none !important;
+}
+#gate {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 32px;
+  background: linear-gradient(130deg, #f3f8ff, #ebf3ff 52%, #f6f9ff);
+}
+.entry {
+  width: min(1040px, 96%);
+  min-height: 533px;
+  display: grid;
+  grid-template-columns: 55fr 45fr;
+  border-radius: 26px;
+  box-shadow:
+    0 20px 70px #163c8114,
+    0 2px 6px #17386a0a;
+  overflow: hidden;
+  border: 1px solid #d6e5f7;
+  background: white;
+}
+.gateIntro {
+  position: relative;
+  isolation: isolate;
+  padding: 42px;
+  background: linear-gradient(#e9f4ff, #deeeff 61%, #c9e6ff);
+  overflow: hidden;
+}
+.gateIntro .view {
+  position: absolute;
+  height: 221px;
+  max-width: none;
+  bottom: 0;
+  right: 0;
+  mask-image: linear-gradient(transparent, black 28%);
+  z-index: -1;
+}
+.gateIntro h1 {
+  font-size: clamp(29px, 3vw, 40px);
+  margin: 10px 0 15px;
+}
+.gateLead {
+  margin: 80px 0 180px;
+}
+.gateIntro p {
+  color: #395878;
+  font-size: 17px;
+}
+.gateForm {
+  padding: 42px clamp(32px, 4vw, 55px);
+  display: flex;
+  align-items: center;
+}
+.gateForm form,
+.gateForm button {
+  width: 100%;
+}
+.gateForm h2 {
+  font-size: 28px;
+}
+.gateForm label {
+  font-size: 16px;
+  margin-top: 22px;
+  color: #294469;
+  font-weight: 700;
+}
+.gateForm input {
+  height: 48px;
+  font-weight: 400;
+}
+.gateForm .hint {
+  margin-top: 7px;
+}
+.gateForm .primary {
+  padding: 13px;
+  font-size: 17px;
+}
+.gateForm .plain {
+  font-size: 15px;
+  margin-top: 19px;
+}
+.gateForm button:disabled {
+  opacity: 0.6;
+  cursor: progress;
+}
+#authError {
+  font-size: 15px;
+  color: #aa3026;
+  margin: 11px 0;
+  min-height: 12px;
+}
+#teamBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 16px 3px -9px;
+  gap: 12px;
+  color: var(--sub);
+  font-size: 15px;
+}
+#teamBar .row {
+  gap: 9px;
+}
+#teamBar .row:last-child {
+  gap: 19px;
+  flex-shrink: 0;
+}
+#teamBar strong {
+  max-width: 16em;
+  overflow-wrap: anywhere;
+}
+#teamState {
+  color: #09715e;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+#teamState:before {
+  content: '';
+  background: currentColor;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  display: inline-block;
+}
+#teamState.bad {
+  color: #ba4626;
+}
+.direct {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  width: 100%;
+  margin-top: 4px;
+}
+.direct .chip {
+  gap: 7px;
+  color: var(--blue);
+}
+.direct .chip svg {
+  width: 15px;
+  height: 15px;
+}
+@media (max-width: 920px) {
+  .entry {
+    width: 100%;
+    grid-template-columns: 1fr 1fr;
+  }
+  .gateIntro {
+    padding: 32px 24px;
+  }
+  .gateForm {
+    padding: 26px;
+  }
+  .gateLead {
+    margin-top: 57px;
+  }
+  .gateIntro .view {
+    height: 196px;
+  }
+  #teamBar {
+    margin: 12px 0 -3px;
+  }
+}
+@media (max-width: 720px) {
+  #gate {
+    padding: 18px 14px;
+  }
+  .entry {
+    display: block;
+    max-width: 455px;
+    border-radius: 18px;
+    min-height: auto;
+  }
+  .gateIntro {
+    height: 208px;
+    padding: 20px 24px;
+  }
+  .gateIntro .view {
+    height: 113px;
+    right: 0;
+    mask-image: linear-gradient(transparent, black 40%);
+  }
+  .gateIntro h1 {
+    margin-top: 12px;
+    font-size: 25px;
+  }
+  .gateIntro p,
+  .gateIntro .eyebrow {
+    display: none;
+  }
+  .gateLead {
+    margin: 0;
+  }
+  .gateForm h2 {
+    font-size: 23px;
+  }
+  .gateForm label {
+    margin-top: 15px;
+  }
+  .gateForm input {
+    height: 43px;
+  }
+  .gateForm {
+    padding: 23px;
+  }
+  #teamBar {
+    font-size: 13px;
+    gap: 5px;
+  }
+  #teamBar .row {
+    gap: 5px;
+  }
+  #teamBar .row:last-child {
+    gap: 11px;
+  }
+  #teamBar .text {
+    font-size: 13px;
+  }
+  #teamBar strong {
+    max-width: 95px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .direct .chip {
+    font-size: 14px;
+  }
+}

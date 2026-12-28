@@ -119,6 +119,7 @@ const steps = ['客户分析', '沟通话术', '询盘演练', '报价测算', '
 const msg = ['微信开场', '电话沟通', '邮件草稿', '再次跟进']
 const seed = JSON.parse($('seed').textContent)
 const offline = location.protocol === 'file:' && !!seed
+let shared = false
 const key = offline ? 'saildesk-cn-file-v1' : 'saildesk-cn-web-v1'
 const modeKey = 'cn-leads-v1'
 let timer,
@@ -158,6 +159,7 @@ function dialog(t, body) {
 const closeDialog = () => $('modal').close()
 const pack = () => ({ type: modeKey, leads: list, current: current.id, rev })
 function persist() {
+  if (shared) return Team.changed()
   dirty = true
   if (!remember) return !conflicting
   try {
@@ -179,6 +181,10 @@ function persist() {
   }
 }
 function privacy() {
+  if (shared) {
+    $('privacy').innerHTML = ico('shield', 16) + '团队资料加密同步，退出后本页不保留名单。'
+    return
+  }
   $('privacy').innerHTML =
     ico('shield', 16) +
     (conflicting
@@ -218,6 +224,13 @@ function validate(obj) {
       'contact',
       'kind',
       'spec',
+      'phone',
+      'email',
+      'updatedBy',
+      'updatedAt',
+      'rank',
+      'contactKind',
+      'moreUrl',
     ]) {
       if (row[k] != null && (typeof row[k] !== 'string' || row[k].length > 12000)) bad()
       r[k] = row[k] || ''
@@ -270,6 +283,11 @@ const scope = () =>
           f.fact,
           f.kind,
           f.channel,
+          f.phone,
+          f.email,
+          f.contact,
+          f.contactKind,
+          f.updatedBy,
         ]
           .join(' ')
           .toLowerCase()
@@ -277,13 +295,21 @@ const scope = () =>
       (!prod || prod === f.product) &&
       (!province || province === f.province) &&
       (!filter ||
-        (filter === 'star'
-          ? f.star
-          : filter === 'due'
-            ? due(f)
-            : filter === 'history'
-              ? f.kind === '往期采购'
-              : filter === stage(f))),
+        (filter === 'phone'
+          ? !!f.phone
+          : filter === 'mail'
+            ? !!f.email
+            : filter === 'procurement'
+              ? f.contactKind === '采购直联'
+              : filter === 'newly'
+                ? f.id.startsWith('plus')
+                : filter === 'star'
+                  ? f.star
+                  : filter === 'due'
+                    ? due(f)
+                    : filter === 'history'
+                      ? f.kind === '往期采购'
+                      : filter === stage(f))),
   )
 function resetFilters() {
   query = filter = prod = province = ''
@@ -304,7 +330,7 @@ function hero() {
       ),
     )
     .join('')
-  $('mode').innerHTML = real().length ? '本机名单' : '匿名示例'
+  $('mode').innerHTML = shared ? '团队协作' : real().length ? '本机名单' : '匿名示例'
   $('pageTitle').textContent = ['中国市场获客工作台', '寻找新客户', '包装产品手册', '跟进计划'][tab]
   const p = pool(),
     counts = [
@@ -360,7 +386,15 @@ function results() {
             [
               province,
               products[prod]?.title,
-              { due: '到期跟进', star: '重点客户', history: '往期采购' }[filter] || filter,
+              {
+                due: '到期跟进',
+                star: '重点客户',
+                history: '往期采购',
+                phone: '有电话',
+                mail: '有邮箱',
+                procurement: '采购直联',
+                newly: '新增企业',
+              }[filter] || filter,
             ]
               .filter(Boolean)
               .join(' · '),
@@ -447,7 +481,8 @@ function detail() {
     [
       [[...new Set([f.province, f.city].filter(Boolean))].join(' · '), 'pin'],
       [f.industry, 'building'],
-      [f.role, 'profile'],
+      [f.role ? '建议联系 ' + f.role : '', 'profile'],
+      [shared && f.updatedBy ? f.updatedBy + ' 更新于 ' + f.updatedAt : '', 'clock'],
     ]
       .filter((x) => x[0])
       .map(([t, k]) => '<span>' + ico(k, 16) + esc(t) + '</span>')
@@ -501,10 +536,19 @@ function overview(f, p) {
     p.full +
     '"></button></div>' +
     (!f.demo
-      ? '<div class="channel"><b>联系途径</b><span>' +
+      ? '<div class="channel"><b>' +
+        esc(f.contactKind || '联系途径') +
+        '</b><span>' +
         esc(f.channel || '先通过官网核实采购负责人') +
         '</span>' +
-        link(f.contactUrl, '前往官网') +
+        link(f.contactUrl, '联系来源') +
+        link(f.moreUrl, '合作入口') +
+        (f.phone || f.email
+          ? '<div class="direct">' +
+            (f.phone ? btn('copyPhone', esc(f.phone), 'copy', 'chip', 'title="复制电话"') : '') +
+            (f.email ? btn('copyEmail', esc(f.email), 'copy', 'chip', 'title="复制邮箱"') : '') +
+            '</div>'
+          : '') +
         '</div>'
       : '') +
     '<div class="question"><h3>' +
@@ -549,6 +593,10 @@ function filters() {
           ['', '全部客户'],
           ['star', '重点客户'],
           ['due', '到期跟进'],
+          ['procurement', '采购直联'],
+          ['phone', '有电话'],
+          ['mail', '有邮箱'],
+          ['newly', '新增企业'],
           ['history', '往期采购'],
           ...stages.map((x) => [x, x]),
         ],
@@ -939,6 +987,10 @@ function edit(f) {
       '</select></label></div>' +
       auto('建议联系的部门', 'role', m.role, 'maxlength="80"') +
       auto('联系途径', 'channel', m.channel, 'maxlength="260" placeholder="采购渠道或公司电话"') +
+      '<div class="grid">' +
+      auto('公司电话', 'phone', m.phone, 'maxlength="70"') +
+      auto('公司邮箱', 'email', m.email, 'maxlength="150" type="email"') +
+      '</div>' +
       auto('业务资料网址', 'source', m.source, 'type="url" maxlength="1500"') +
       auto('联系或采购网址', 'contactUrl', m.contactUrl, 'type="url" maxlength="1500"') +
       '<label>企业业务<textarea name="fact" maxlength="2000">' +
@@ -954,6 +1006,21 @@ function edit(f) {
   )
 }
 function dataDialog() {
+  if (shared) return Team.menu()
+  if (!offline) {
+    dialog(
+      '本机模式',
+      '<p>本页可查看匿名示例或读取本机备份。修改只留在当前页面，关闭前请导出。要和同事协作，请返回团队登录。</p><div class="dataActions">' +
+        btn('import', '导入名单', 'folder', 'primary') +
+        btn('export', '导出备份', 'download') +
+        btn('csv', '导出表格', 'download') +
+        '</div><div class="actions">' +
+        btn('demo', '切换至匿名示例') +
+        btn('close', '完成', '', 'primary') +
+        '</div>',
+    )
+    return
+  }
   const n = real().length
   dialog(
     '本机数据',
@@ -977,6 +1044,7 @@ function dataDialog() {
   )
 }
 function help() {
+  if (shared) return Team.help()
   dialog(
     '第一次使用',
     '<ol><li>公开页从匿名示例开始。点「本机数据」导入中国版名单，或在「寻找客户」中搜索企业并添加。</li><li>点客户名称查看业务和联系途径。星标表示重点客户，点顶部数字可筛选名单。</li><li>在「沟通话术」改好文字后手动复制。演练内容不计入客户记录，网页不会发消息。</li><li>「报价测算」使用人民币，单价最多四位小数。手动发出报价后，到「跟进记录」更新状态和日期。</li><li>在「跟进计划」查看到期任务。对方要求停止联系时，请把状态设为「停止联系」。</li></ol><p>名单中的企业是待核实的潜在客户。建议联系的部门要通过官网或总机确认。</p><div class="actions">' +
@@ -1034,6 +1102,9 @@ function csv() {
       '第一句',
       '建议联系',
       '联系途径',
+      '公司电话',
+      '公司邮箱',
+      '渠道类别',
       '联系网址',
       '资料来源',
       '状态',
@@ -1054,6 +1125,9 @@ function csv() {
       firstAsk(f),
       f.role,
       f.channel,
+      f.phone,
+      f.email,
+      f.contactKind,
       f.contactUrl,
       f.source,
       stage(f),
@@ -1113,6 +1187,7 @@ function goFirm(f, at = 0) {
   if (innerWidth < 850 || $('detail').getBoundingClientRect().top < 0) $('detail').scrollIntoView()
 }
 function removeOne() {
+  if (shared && list.length <= 1) return toast('最后一家客户请保留，可改为暂停跟进。')
   list = list.filter((x) => x !== current)
   if (!list.length) loadSet(sampleSet())
   else {
@@ -1145,7 +1220,7 @@ function saveCustomer(form) {
         return
       list = []
     }
-    activate({ id: 'c' + crypto.randomUUID() })
+    activate({ id: 'c' + crypto.randomUUID(), rank: String(9999999999999 - Date.now()) })
     list.unshift(current)
   } else {
     if (current.product !== vals.product) {
@@ -1186,12 +1261,17 @@ function saveCustomer(form) {
       current.kind = ''
     }
   }
+  if (
+    editing &&
+    (current.phone !== vals.phone || current.email !== vals.email || current.channel !== vals.channel)
+  )
+    current.contactKind = ''
   Object.assign(current, vals)
   closeDialog()
   resetFilters()
   const ok = persist()
   goFirm(current)
-  if (ok) toast(remember ? '客户资料已保存。' : '客户已更新，请在关闭前导出备份。')
+  if (ok && !shared) toast(remember ? '客户资料已保存。' : '客户已更新，请在关闭前导出备份。')
 }
 function saveFollow(form) {
   const v = Object.fromEntries(new FormData(form))
@@ -1203,14 +1283,17 @@ function saveFollow(form) {
   Object.assign(current, v, {
     note: '',
     history: [
-      { when: new Date().toLocaleString('zh-CN', { hour12: false }), text },
+      {
+        when: new Date().toLocaleString('zh-CN', { hour12: false }) + (shared ? ' · ' + Team.member() : ''),
+        text,
+      },
       ...(current.history || []),
     ],
   })
   const ok = persist()
   resetFilters()
   render()
-  if (ok) toast(remember ? '记录已保存。' : '记录已添加，请在关闭前导出备份。')
+  if (ok && !shared) toast(remember ? '记录已保存。' : '记录已添加，请在关闭前导出备份。')
 }
 document.addEventListener('submit', (e) => {
   e.preventDefault()
@@ -1250,6 +1333,7 @@ document.addEventListener('input', (e) => {
 document.addEventListener('change', async (e) => {
   const el = e.target
   if (el.id === 'file') {
+    if (shared) return
     const file = el.files[0]
     el.value = ''
     if (!file) return
@@ -1320,11 +1404,17 @@ document.addEventListener('change', async (e) => {
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-act]')
   if (!b) return
+  if (!$('desk').contains(b) && !$('modal').contains(b)) return
   const d = b.dataset,
     n = +d.n,
     f = current,
     p = products[f.product]
+  if (shared && ['import', 'replace', 'demo', 'factory'].includes(d.act)) return
   switch (d.act) {
+    case 'copyPhone':
+      return copy(f.phone)
+    case 'copyEmail':
+      return copy(f.email)
     case 'nav':
       return openPage(n)
     case 'help':
@@ -1339,7 +1429,7 @@ document.addEventListener('click', (e) => {
       return $('file').click()
     case 'export':
       download(JSON.stringify(pack(), null, 2), '中国市场备份-' + today() + '.json', 'application/json')
-      dirty = false
+      if (!shared) dirty = false
       return
     case 'demo':
       return replaceSet(sampleSet(), '切换名单')
@@ -1464,7 +1554,7 @@ $('help').innerHTML = ico('help') + '<span>使用指南</span>'
 $('help').setAttribute('aria-label', '使用指南')
 $('data').innerHTML = ico('folder') + '本机数据' + ico('down', 14)
 try {
-  const saved = JSON.parse(localStorage.getItem(key) || 'null')
+  const saved = offline ? JSON.parse(localStorage.getItem(key) || 'null') : null
   if (saved) {
     loadSet(saved)
     remember = true
