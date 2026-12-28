@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex,nofollow">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>远帆获客 · 中国市场 | SEALTECH 世科包装</title>
+<link rel="icon" href="logo.svg">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header><div class="wrap bar">
+<div class="brand"><img src="logo.svg" alt="" width="36" height="36">远帆获客</div>
+<nav id="nav" aria-label="主要功能"></nav>
+<div class="row tools"><button class="plain" data-act="help" id="help">使用指南</button><button class="primary" data-act="data" id="data">本机数据</button></div>
+</div></header>
+<main class="wrap">
+<div class="hero">
+<img class="scene" src="harbor.svg" alt="">
+<div class="heroContent">
+<div class="eyebrow"><span class="seal">SEALTECH</span><span class="sep"></span>世科包装</div>
+<div class="row heading"><h1 id="pageTitle">中国市场获客工作台</h1><span id="mode"></span></div>
+<div id="stats"></div>
+</div>
+</div>
+<div id="main"></div>
+<noscript>请开启浏览器的 JavaScript 功能，以使用本机工作台。</noscript>
+<footer class="between"><span id="privacy"></span><span>远帆获客　/　中国市场</span></footer>
+</main>
+<dialog id="modal" aria-labelledby="modalHeading"><div id="modalBody"></div></dialog>
+<input type="file" id="file" hidden accept=".json,application/json">
+<div id="toast" role="status"></div>
+<script id="seed" type="application/json">null</script>
+<script src="catalog.js"></script>
+<script src="app.js"></script>
+</body></html>
