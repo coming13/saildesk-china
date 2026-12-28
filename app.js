@@ -633,7 +633,7 @@ function drill(f, p) {
     [
       '拒绝联系',
       '不需要，请不要再打电话或发消息。',
-      '停止推介，结束沟通。实际遇到此情况，请在跟进记录中选「停止联系」，保存后会取消提醒。',
+      '停止推介，结束沟通。实际遇到此情况，请在跟进记录中选「停止联系」，选择后会取消提醒。',
     ],
   ]
   const s = samples[scene]
@@ -661,7 +661,7 @@ function quote(f, p) {
     auto(
       l,
       id,
-      q[id] ?? pre,
+      q[id] || pre,
       'type="number" step="' + s + '" min="' + (pre ? 0 : s) + '" max="' + limit + '" required',
     )
   return (
