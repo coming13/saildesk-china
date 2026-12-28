@@ -20,7 +20,7 @@ globalThis.TeamCrypto = (() => {
           name: 'PBKDF2',
           hash: 'SHA-256',
           iterations: 600000,
-          salt: enc.encode('saildesk-cn:8c29:f30e6d11-bead-40d1-ae8d-72b24f7ff9bf'),
+          salt: enc.encode('saildesk-roller:8c29:d8b4d494-262d-40c0-8597-dde2992f3c25'),
         },
         material,
         512,
@@ -34,7 +34,7 @@ globalThis.TeamCrypto = (() => {
     keys.fill(0)
     return { proof, key }
   }
-  const params = (id, iv) => ({ name: 'AES-GCM', iv, additionalData: enc.encode('saildesk-cn/v1/' + id) })
+  const params = (id, iv) => ({ name: 'AES-GCM', iv, additionalData: enc.encode('saildesk-roller/v1/' + id) })
   async function seal(key, row) {
     const iv = crypto.getRandomValues(new Uint8Array(12))
     const content = new Uint8Array(

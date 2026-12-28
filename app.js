@@ -6,6 +6,8 @@ const esc = (x) =>
     (k) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[k],
   )
 const paths = {
+  roller:
+    'M6 4h12c2 0 4 3.6 4 8s-2 8-4 8H6c-2.2 0-4-3.6-4-8s1.8-8 4-8Zm0 0c2.2 0 4 3.6 4 8s-1.8 8-4 8M6 10v4M10 8h9',
   desk: 'M3 4h7v7H3z M14 4h7v4h-7z M3 15h7v5H3z M14 12h7v8h-7z',
   find: 'M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M16.5 7.5l-3 6-6 3 3-6z',
   box: 'M12 2 2.8 7v10l9.2 5 9.2-5V7z M3 7l9 5 9-5 M12 12v10 M7.5 4.5l9 5V13',
@@ -116,12 +118,12 @@ const names = ['客户开发', '寻找客户', '产品手册', '跟进计划'],
   navIcons = ['desk', 'find', 'book', 'cal']
 const steps = ['客户分析', '沟通话术', '询盘演练', '报价测算', '跟进记录'],
   stepIcons = ['profile', 'chat', 'reply', 'money', 'note']
-const msg = ['微信开场', '电话沟通', '邮件草稿', '再次跟进']
+const msg = ['首次邮件', '电话沟通', '索要图纸', '再次跟进']
 const seed = JSON.parse($('seed').textContent)
 const offline = location.protocol === 'file:' && !!seed
 let shared = false
-const key = offline ? 'saildesk-cn-file-v1' : 'saildesk-cn-web-v1'
-const modeKey = 'cn-leads-v1'
+const key = offline ? 'saildesk-roller-file-v1' : 'saildesk-roller-web-v1'
+const modeKey = 'roller-leads-v1'
 let timer,
   tab = 0,
   step = 0,
@@ -195,7 +197,7 @@ function privacy() {
 }
 function validate(obj) {
   const bad = () => {
-    throw Error('文件格式不符，请选择中国版名单或备份。')
+    throw Error('文件格式不符，请选择海外滚轮名单或备份。')
   }
   if (obj?.type !== modeKey || !Array.isArray(obj.leads) || !obj.leads.length || obj.leads.length > 2000)
     bad()
@@ -212,6 +214,8 @@ function validate(obj) {
       'role',
       'fact',
       'ask',
+      'askEn',
+      'state',
       'channel',
       'source',
       'contactUrl',
@@ -235,16 +239,25 @@ function validate(obj) {
       if (row[k] != null && (typeof row[k] !== 'string' || row[k].length > 12000)) bad()
       r[k] = row[k] || ''
     }
-    if (!r.name.trim() || !/^[a-zA-Z0-9_-]{1,60}$/.test(r.id) || ids.has(r.id)) bad()
+    if (
+      !isOverseas(r.province) ||
+      !countries.includes(r.province) ||
+      !r.name.trim() ||
+      !/^[a-zA-Z0-9_-]{1,60}$/.test(r.id) ||
+      ids.has(r.id)
+    )
+      bad()
     ids.add(r.id)
     if ((r.stage && !stages.includes(r.stage)) || (r.date && !/^\d{4}-\d\d-\d\d$/.test(r.date))) bad()
     for (const k of ['source', 'contactUrl']) if (r[k] && !url(r[k])) bad()
     if (Object.hasOwn(paths, row.icon) && typeof row.icon === 'string') r.icon = row.icon
     if (['blue', 'green', 'orange', 'cyan', 'violet'].includes(row.color)) r.color = row.color
     r.checks = Array.from({ length: 5 }, (_, i) => row.checks?.[i] === true)
-    r.drafts = msg.map((_, i) => (typeof row.drafts?.[i] === 'string' ? row.drafts[i] : null))
+    r.drafts = [...msg, '其他语言'].map((_, i) =>
+      typeof row.drafts?.[i] === 'string' ? row.drafts[i] : null,
+    )
     for (const [k, keys] of [
-      ['quote', ['qty', 'price', 'freight', 'discount', 'tax', 'ship', 'days', 'detail']],
+      ['quote', ['qty', 'price', 'freight', 'discount', 'tax', 'ship', 'days', 'detail', 'currency']],
       ['history', ['when', 'text']],
     ]) {
       const clean = (x) =>
@@ -277,6 +290,9 @@ const scope = () =>
           f.name,
           f.province,
           f.city,
+          f.state,
+          f.askEn,
+          f.why,
           f.industry,
           f.product,
           products[f.product].full,
@@ -293,22 +309,25 @@ const scope = () =>
           .toLowerCase()
           .includes(query.toLowerCase())) &&
       (!prod || prod === f.product) &&
-      (!province || province === f.province) &&
+      (!province ||
+        province === f.province ||
+        (province === '欧洲' && europe.includes(f.province)) ||
+        (province === '北美' && ['美国', '加拿大', '墨西哥'].includes(f.province))) &&
       (!filter ||
         (filter === 'phone'
           ? !!f.phone
           : filter === 'mail'
             ? !!f.email
-            : filter === 'procurement'
-              ? f.contactKind === '采购直联'
+            : filter === 'explicit'
+              ? f.kind === '明确滚轮'
               : filter === 'newly'
-                ? f.id.startsWith('plus')
+                ? f.id.startsWith('c')
                 : filter === 'star'
                   ? f.star
                   : filter === 'due'
                     ? due(f)
-                    : filter === 'history'
-                      ? f.kind === '往期采购'
+                    : filter === 'buy'
+                      ? f.contactKind === '采购渠道'
                       : filter === stage(f))),
   )
 function resetFilters() {
@@ -331,7 +350,7 @@ function hero() {
     )
     .join('')
   $('mode').innerHTML = shared ? '团队协作' : real().length ? '本机名单' : '匿名示例'
-  $('pageTitle').textContent = ['中国市场获客工作台', '寻找新客户', '包装产品手册', '跟进计划'][tab]
+  $('pageTitle').textContent = ['海外滚轮获客工作台', '寻找新客户', '滚轮产品手册', '跟进计划'][tab]
   const p = pool(),
     counts = [
       p.length,
@@ -356,7 +375,7 @@ function render() {
       esc(query) +
       '" placeholder="搜索企业、地区或行业"></label>' +
       tiny('filters', '筛选客户', 'filter', filter || province || prod ? 'selected' : '') +
-      '</div><div id="results"></div></aside><article id="detail" class="card"></article></div>'
+      '</div><div id="regions" aria-label="按地区筛选"></div><div id="results"></div></aside><article id="detail" class="card"></article></div>'
     results()
     detail()
   } else $('main').innerHTML = [null, discover, catalog, agenda][tab]()
@@ -376,6 +395,31 @@ function status(f) {
 }
 function results() {
   const res = scope()
+  $('regions').innerHTML = [
+    ['', '全部'],
+    ['美国', '美国'],
+    ['欧洲', '欧洲'],
+    ['加拿大', '加拿大'],
+  ]
+    .filter(([v]) => !v || v === '欧洲' || pool().some((f) => f.province === v))
+    .map(([v, t]) =>
+      btn(
+        'region',
+        t,
+        '',
+        province === v && (v || !filter) ? 'selected' : 'plain',
+        'data-value="' + v + '" aria-pressed="' + (province === v) + '"',
+      ),
+    )
+    .join('')
+  if (pool().some((f) => f.contactKind === '采购渠道'))
+    $('regions').innerHTML += btn(
+      'buyers',
+      '采购渠道',
+      '',
+      filter === 'buy' ? 'selected' : 'plain',
+      'aria-pressed="' + (filter === 'buy') + '"',
+    )
   $('count').textContent = res.length
   $('results').innerHTML =
     (filter || province || prod
@@ -389,10 +433,10 @@ function results() {
               {
                 due: '到期跟进',
                 star: '重点客户',
-                history: '往期采购',
+                buy: '采购渠道',
                 phone: '有电话',
                 mail: '有邮箱',
-                procurement: '采购直联',
+                explicit: '官网列出滚轮',
                 newly: '新增企业',
               }[filter] || filter,
             ]
@@ -420,9 +464,7 @@ function results() {
               '<span class="description"><strong>' +
               esc(f.name) +
               '</strong><small>' +
-              esc(
-                [f.city || f.province, f.industry].filter(Boolean).join(' · ') || products[f.product].title,
-              ) +
+              esc([f.province, f.industry].filter(Boolean).join(' · ') || products[f.product].title) +
               '</small></span>' +
               (f.star
                 ? '<span class="star">' + ico('star', 16) + '</span>'
@@ -479,7 +521,7 @@ function detail() {
     '</div></div>' +
     '<div class="meta">' +
     [
-      [[...new Set([f.province, f.city].filter(Boolean))].join(' · '), 'pin'],
+      [[...new Set([f.province, f.state, f.city].filter(Boolean))].join(' · '), 'pin'],
       [f.industry, 'building'],
       [f.role ? '建议联系 ' + f.role : '', 'profile'],
       [shared && f.updatedBy ? f.updatedBy + ' 更新于 ' + f.updatedAt : '', 'clock'],
@@ -500,31 +542,22 @@ function imagePath(id) {
   return typeof inlinePhotos === 'undefined' ? 'images/' + id + '.jpg' : inlinePhotos[id]
 }
 function photo(f) {
-  return f.product === 'slider' && /商超|百货零售|电商自有|零售|食品/.test(f.industry) ? 'retail' : f.product
+  return f.product
 }
 function overview(f, p) {
   return (
     '<div class="insight"><div class="facts"><div class="row"><h3>' +
     (f.demo ? '业务场景' : '企业业务') +
     '</h3>' +
-    (f.kind ? '<span class="mark">' + esc(f.kind) + '</span>' : '') +
+    (f.kind ? '<span class="mark">' + esc(f.kind === '明确滚轮' ? '官网列出滚轮' : f.kind) + '</span>' : '') +
     '</div><p>' +
-    esc(f.fact || '待核实具体产品和包装方式。') +
+    esc(f.fact || '先确认采购的是后接地滚轮、前导向轮还是整套支架。') +
     '</p>' +
     (f.source ? link(f.source, f.sourceLabel || '查看资料') : '') +
-    '<h3>推荐产品</h3><div class="productline">' +
+    '<h3>先核对规格</h3><div class="productline">' +
     btn('product', esc(p.full) + ico('right', 15), '', 'chip', 'data-key="' + f.product + '"') +
     '<span>' +
-    esc(
-      f.why ||
-        {
-          zip: '先问装量、袋宽和封口方式',
-          slider: '先确认滑块方向和实际开口宽度',
-          opp: '先分清自粘袋和热封袋',
-          liner: '先量桶内径、内高和外翻长度',
-          freezer: '先确认储存温度和每袋装量',
-        }[f.product],
-    ) +
+    esc(f.why || '请索取图纸并核对外径、筒长、轴径和支架内距。') +
     '</span></div></div>' +
     '<button data-act="product" data-key="' +
     f.product +
@@ -553,10 +586,12 @@ function overview(f, p) {
       : '') +
     '<div class="question"><h3>' +
     ico('chat', 19) +
-    '第一句怎么问</h3><p>' +
+    '第一句怎么问</h3><p class="translation">' +
+    esc(f.ask || '贵司向外采购后接地滚轮吗？') +
+    '</p><p lang="en">' +
     esc(firstAsk(f)) +
     '</p>' +
-    tiny('copyAsk', '复制问题', 'copy', 'plain') +
+    tiny('copyAsk', '复制英文问题', 'copy', 'plain') +
     '</div>' +
     '<div class="actions">' +
     (f.demo
@@ -573,6 +608,8 @@ function filters() {
       opts(
         [
           ['', '全部地区'],
+          ['欧洲', '欧洲'],
+          ['北美', '北美'],
           ...[
             ...new Set(
               pool()
@@ -593,11 +630,11 @@ function filters() {
           ['', '全部客户'],
           ['star', '重点客户'],
           ['due', '到期跟进'],
-          ['procurement', '采购直联'],
+          ['explicit', '官网列出滚轮'],
           ['phone', '有电话'],
           ['mail', '有邮箱'],
           ['newly', '新增企业'],
-          ['history', '往期采购'],
+          ['buy', '采购渠道'],
           ...stages.map((x) => [x, x]),
         ],
         filter,
@@ -608,33 +645,84 @@ function filters() {
   )
 }
 
-const firstAsk = (f) => f.ask || '你们目前有单独采购' + products[f.product].full + '的需求吗？'
+const firstAsk = (f) =>
+  f.askEn || 'Do you source rear ground rollers for roll-off containers from outside suppliers?'
+function localLetter(f) {
+  const company = 'Qingdao Sealtech Packaging Materials Co., Ltd.'
+  const letters = {
+    意大利: [
+      '意大利语',
+      'Rulli posteriori per cassoni scarrabili',
+      'Buongiorno,',
+      'acquistate da fornitori esterni i rulli posteriori in acciaio per cassoni scarrabili? A Qingdao produciamo rulli con diametro esterno di 140 e 165 mm e valutiamo anche misure su disegno.',
+      'Potreste indicarci il diametro, la lunghezza del rullo, il diametro del perno e la quantità per ordine?',
+      'Cordiali saluti,',
+    ],
+    法国: [
+      '法语',
+      'Rouleaux arrière pour bennes amovibles',
+      'Bonjour,',
+      'Achetez-vous vos rouleaux arrière en acier pour bennes amovibles auprès de fournisseurs extérieurs ? Nous fabriquons à Qingdao des rouleaux de 140 et 165 mm de diamètre extérieur et pouvons étudier votre plan pour d’autres dimensions.',
+      'Pourriez-vous nous préciser le diamètre, la longueur du rouleau, le diamètre de l’axe et la quantité par commande ?',
+      'Cordialement,',
+    ],
+    德国: [
+      '德语',
+      'Stahlrollen für Abrollcontainer',
+      'Guten Tag,',
+      'beziehen Sie die hinteren Laufrollen für Ihre Abrollcontainer von externen Lieferanten? Wir fertigen in Qingdao Stahlrollen mit 140 und 165 mm Außendurchmesser. Weitere Abmessungen prüfen wir gern anhand Ihrer Zeichnung.',
+      'Könnten Sie uns bitte den Außendurchmesser, die Rollenlänge, den Achsdurchmesser und die übliche Bestellmenge nennen?',
+      'Mit freundlichen Grüßen',
+    ],
+    荷兰: [
+      '荷兰语',
+      'Achterrollen voor afzetcontainers',
+      'Goedendag,',
+      'Koopt u stalen achterrollen voor afzetcontainers bij externe leveranciers? Wij maken in Qingdao rollen met een buitendiameter van 140 en 165 mm. Andere afmetingen beoordelen wij graag aan de hand van uw tekening.',
+      'Kunt u de buitendiameter, de lengte van de rol, de asdiameter en het aantal per bestelling doorgeven?',
+      'Met vriendelijke groet,',
+    ],
+    西班牙: [
+      '西班牙语',
+      'Rodillos traseros para contenedores de gancho',
+      'Buenos días,',
+      '¿Compran a proveedores externos los rodillos traseros de acero para contenedores de gancho? En Qingdao fabricamos rodillos de 140 y 165 mm de diámetro exterior. También podemos estudiar otras medidas a partir de un plano.',
+      '¿Podrían indicarnos el diámetro exterior, la longitud del rodillo, el diámetro del eje y la cantidad por pedido?',
+      'Un saludo,',
+    ],
+  }
+  const data = letters[f.province === '奥地利' ? '德国' : f.province]
+  if (!data) return null
+  const [label, subject, greet, first, second, close] = data
+  return { label, text: [subject, greet, first, second, close + '\n' + company].join('\n\n') }
+}
+
 function drafts(f, p) {
-  const start = '您好，我们是青岛世科包装，主要做' + p.full + '。',
-    ask = firstAsk(f)
+  const opening = firstAsk(f)
+  const name = f.demo ? 'Hello,' : 'Hello ' + f.name + ' team,'
+  const part = ['美国', '加拿大'].includes(f.province) ? 'roll-off containers' : 'hooklift containers'
+  const signature = '\n\nBest regards,\nQingdao Sealtech Packaging Materials Co., Ltd.'
   return [
-    start + '想请教一下，' + ask,
-    start +
-      '请问方便帮我转接一下负责这类采购的同事吗？\n\n接通后\n' +
-      start +
-      ask +
-      '\n\n如果对方愿意继续聊\n' +
-      p.follow +
-      '我可以把产品资料发到哪个邮箱？',
-    '关于' +
-      p.full +
-      '的供货咨询\n\n' +
-      f.name +
-      '的采购同事，您好！\n\n我们是青岛世科包装，生产' +
-      p.full +
-      '。' +
-      ask +
-      '\n\n如果近期有选样计划，我们可以按现用规格核对材质、尺寸与包装方式。请问方便告知新供应商需要提交哪些资料吗？\n\n谢谢！\n青岛世科包装',
-    '您好，我是青岛世科包装的，想和您再确认一下' +
-      p.full +
-      '的需求。' +
-      p.follow +
-      '如果暂时没有计划，我就不再打扰了。',
+    'Ground rollers for your ' +
+      part +
+      '\n\n' +
+      name +
+      '\n\n' +
+      opening +
+      '\n\nWe manufacture steel ground rollers in Qingdao, including 140 mm and 165 mm outside diameters. We can also review a drawing for a custom size. Would you be the right person to discuss sourcing these parts?' +
+      signature,
+    'Hello, I’m calling from Qingdao Sealtech about steel ground rollers for ' +
+      part +
+      '. Could you put me through to the person who buys these parts?\n\n' +
+      opening,
+    'Drawing request for rear ground rollers\n\n' +
+      name +
+      '\n\nCould you share a drawing or a photo with the outside diameter, tube length, axle diameter and inside bracket width marked? Please let me know whether you need the roller alone or the complete assembly, the quantity per order and the destination. We’ll check the dimensions before quoting.' +
+      signature,
+    'Following up on ground rollers\n\n' +
+      name +
+      '\n\nWould a drawing of our roller assembly help you check the fit? If you have an upcoming build or repair, we can review a part number or drawing for that job. If this is not relevant, please let me know and I’ll close the enquiry.' +
+      signature,
   ]
 }
 const switchers = (v, n, a) =>
@@ -646,17 +734,26 @@ const switchers = (v, n, a) =>
     .join('') +
   '</div>'
 function letters(f, p) {
+  if (format === 4 && !localLetter(f)) format = 0
   return (
-    switchers(msg, format, 'format') +
+    switchers(localLetter(f) ? [...msg, localLetter(f).label + '邮件'] : msg, format, 'format') +
+    (f.phone || f.email
+      ? '<div class="row contactsInDraft">' +
+        (f.email ? btn('copyEmail', esc(f.email), 'copy', 'chip', 'title="复制邮箱"') : '') +
+        (f.phone ? btn('copyPhone', esc(f.phone), 'copy', 'chip', 'title="复制电话"') : '') +
+        link(f.contactUrl, '核对收件人') +
+        '</div>'
+      : '') +
     '<textarea id="draft" aria-label="编辑沟通话术" maxlength="8000">' +
-    esc(f.drafts?.[format] ?? drafts(f, p)[format]) +
+    esc(f.drafts?.[format] ?? (format === 4 ? localLetter(f)?.text : drafts(f, p)[format])) +
     '</textarea>' +
     '<p class="hint">' +
     [
-      '通过对方同意的渠道联系，发出前补上你的姓名。',
+      '第一行是主题。发出前核对收件人、图纸和署名。',
       '先问采购归谁负责。对方明确拒绝时，登记停止联系。',
-      '第一行是主题。核对收件人并补全署名后，再自行发送。',
+      '请对方在图上标明外径、筒长、轴径和支架内距。',
       '仅在对方愿意继续沟通时使用。',
+      '第一行是主题。发出前核对称呼、采购部门和署名。',
     ][format] +
     '</p><div class="actions">' +
     btn('restoreDraft', '还原话术', '', 'text') +
@@ -670,18 +767,18 @@ function drill(f, p) {
     ['直接询价', p.example, p.answer],
     [
       '要求寄样',
-      '先给我们寄几个样品，合适再谈。',
-      '可以先核对一下样袋要求吗？' + p.follow + '确认后，我再和您核对数量、收件信息、样品费和运费。',
+      'Can you send two samples before we place an order?',
+      'Could you send the current drawing and delivery postcode? We’ll check the axle and bracket dimensions, then confirm the sample cost, freight and lead time.',
     ],
     [
       '已有供应商',
-      '现在有固定供应商，暂时没打算换。',
-      '明白，谢谢您。后续如果需要备选样品，可以随时联系我。',
+      'We already have a source for these rollers.',
+      'Thank you for letting me know. Would it be useful to keep a drawing on file in case you need a second source for repairs?',
     ],
     [
       '拒绝联系',
-      '不需要，请不要再打电话或发消息。',
-      '停止推介，结束沟通。实际遇到此情况，请在跟进记录中选「停止联系」，选择后会取消提醒。',
+      'Please remove us from your contact list.',
+      '停止推介，在跟进记录中选「停止联系」。系统会取消提醒并关闭话术和报价。',
     ],
   ]
   const s = samples[scene]
@@ -714,30 +811,43 @@ function quote(f, p) {
     )
   return (
     '<form id="quote"><div class="grid">' +
-    auto('产品及规格', 'detail', q.detail || p.full, 'maxlength="240" required').replace(
-      'id="detail"',
-      'id="quoteDetail"',
-    ) +
-    '<label>单价口径<select id="tax" name="tax">' +
+    auto(
+      '产品及规格',
+      'detail',
+      q.detail || '',
+      'placeholder="' + p.en + ', drawing no." maxlength="240" required',
+    ).replace('id="detail"', 'id="quoteDetail"') +
+    '<label>币种<select id="currency" name="currency">' +
     opts(
       [
-        ['', '请选择'],
-        ['含税', '含税'],
-        ['未税', '未税'],
+        ['USD', 'USD 美元'],
+        ['EUR', 'EUR 欧元'],
+        ['GBP', 'GBP 英镑'],
+        ['CAD', 'CAD 加元'],
       ],
-      q.tax,
+      q.currency ||
+        { 美国: 'USD', 加拿大: 'CAD', 英国: 'GBP' }[f.province] ||
+        (europe.includes(f.province) ? 'EUR' : 'USD'),
     ) +
     '</select></label>' +
-    number('袋子数量（只）', 'qty', '1', 100000000) +
-    number('人民币单价（元／只）', 'price', '0.0001', 10000) +
-    number('另收运费（元）', 'freight', '0.01', 10000000, '0') +
-    number('优惠（元）', 'discount', '0.01', 10000000, '0') +
-    auto('收货地点', 'ship', q.ship, 'placeholder="省、市、区" maxlength="120"') +
-    auto('交期与有效期', 'days', q.days, 'placeholder="请按实际情况填写" maxlength="120"') +
+    number('滚轮数量（件）', 'qty', '1', 1000000) +
+    number('单价（每件）', 'price', '0.0001', 100000) +
+    number('另收运费', 'freight', '0.01', 10000000, '0') +
+    number('优惠金额', 'discount', '0.01', 10000000, '0') +
+    '<label>贸易术语<select id="tax" name="tax" required>' +
+    opts([['', '请选择'], ...['EXW', 'FCA', 'FOB', 'CFR', 'CIF', 'DAP', 'DDP'].map((x) => [x, x])], q.tax) +
+    '</select></label>' +
+    auto('指定地点或港口', 'ship', q.ship, 'placeholder="例如 Qingdao Port" maxlength="120" required') +
+    auto(
+      '交期与报价有效期（英文）',
+      'days',
+      q.days,
+      'placeholder="请按实际情况填写" maxlength="180" required',
+    ) +
     '</div>' +
     '<div class="total between"><span>货款 ＋ 运费 － 优惠</span><strong id="amount"></strong></div>' +
-    '<p class="hint">按所填单价计算，不另加税。复制前请核对规格、税费、地址、交期和有效期。</p><div class="actions">' +
-    btn('copyQuote', '复制报价', 'copy') +
+    '<p class="hint">币种只改变标记，不换算汇率。单价已含运费时，另收运费填 0。按双方确认的图号、交货地点及贸易术语填写。</p><div class="actions">' +
+    btn('copyQuote', '复制英文报价', 'copy') +
     stepBtn(4, '记录跟进') +
     '</div></form>'
   )
@@ -760,14 +870,16 @@ function calc() {
   }
   $('amount').textContent =
     amount !== null
-      ? '¥ ' + Number(amount).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+      ? q.currency +
+        ' ' +
+        Number(amount).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
       : valid
         ? '优惠超出合计'
         : '请核对数量和金额'
   return { q, amount }
 }
 function follow(f, p) {
-  const items = ['确认由谁采购，是否接受新供应商', ...p.check, '单次用量、收货地、税费、交期和寄样安排']
+  const items = ['确认由谁采购，是否接受新供应商', ...p.check, '每批数量、交货地点、贸易术语、交期和寄样安排']
   return (
     '<h3>待核对的资料</h3><div class="checks">' +
     items
@@ -856,8 +968,8 @@ function agenda() {
 }
 function catalog() {
   return (
-    '<div class="between headingRow"><h2>五类包装产品</h2>' +
-    link(shop, '查看中国制造网店铺') +
+    '<div class="between headingRow"><h2>钢制地滚轮与支架</h2>' +
+    link(shop, '查看世科包装店铺') +
     '</div><div class="catalog">' +
     Object.entries(products)
       .map(
@@ -877,7 +989,33 @@ function catalog() {
           '</span></div></button>',
       )
       .join('') +
-    '</div>'
+    '</div><div class="card section converter"><h2>英寸换算</h2><p class="hint">按外径和筒长的顺序填写。6½ 英寸可输入 6.5。</p><div class="grid">' +
+    auto('轮体外径（英寸）', 'odIn', '6.5', 'type="number" step="any" min="0.001" max="200"') +
+    auto('滚筒长度（英寸）', 'lenIn', '8', 'type="number" step="any" min="0.001" max="200"') +
+    '</div><output id="mm" aria-live="polite">' +
+    metricDims(6.5, 8) +
+    '</output><p class="hint">1 英寸等于 25.4 毫米。对照店铺参数表后，还要核对轴径、衬套和支架。标称 8 × 10 英寸的产品请先让工厂核图。</p></div>'
+  )
+}
+function metricDims(od, len) {
+  if (![od, len].every((v) => Number.isFinite(v) && v >= 0.001 && v <= 200)) return '请填写有效的外径和筒长。'
+  const a = od * 25.4,
+    b = len * 25.4
+  const mm = (n) => Number(n.toFixed(3))
+  const near = Math.abs(a - 140) <= Math.abs(a - 165) ? ['GLZ01', 140, 190] : ['GLZ02', 165, 200]
+  const diff = (v) => (v > 0 ? '+' + mm(v) : String(mm(v)))
+  return (
+    '外径 ' +
+    mm(a) +
+    ' mm × 筒长 ' +
+    mm(b) +
+    ' mm。与 ' +
+    near[0] +
+    ' 相比，外径差 ' +
+    diff(a - near[1]) +
+    ' mm，筒长差 ' +
+    diff(b - near[2]) +
+    ' mm。'
   )
 }
 function showProduct(k) {
@@ -900,18 +1038,21 @@ function showProduct(k) {
       '</div>',
   )
 }
-let target = 'zip',
-  area = '山东',
+let target = 'roller',
+  area = '美国',
   sector = ''
 function discover() {
   return (
-    '<div class="card section"><div class="between"><h2>按产品找客户</h2>' +
+    '<div class="card section"><div class="between"><h2>查找海外滚轮客户</h2>' +
     btn('new', '添加客户', 'plus', 'primary') +
-    '</div><div class="grid three"><label>供应产品<select id="target">' +
+    '</div><div class="grid three"><label>核对产品<select id="target">' +
     pOpts(target) +
-    '</select></label>' +
-    auto('省份或城市', 'area', area, 'maxlength="30" placeholder="全国"') +
-    '<label>目标行业<select id="sector">' +
+    '</select></label><label>目标国家<select id="area">' +
+    opts(
+      Object.keys(markets).map((x) => [x, x]),
+      area,
+    ) +
+    '</select></label><label>企业类型<select id="sector">' +
     opts(
       products[target].groups.map((x) => [x, x]),
       sector,
@@ -922,48 +1063,53 @@ function discover() {
   )
 }
 function sources() {
-  const p = products[target],
-    k = sector || p.groups[0],
-    place = area.trim(),
-    tags = [
+  const [place, box, wheel, parts, repair] = markets[area]
+  const part = target === 'roller140' ? '140 mm' : target === 'roller165' ? '165 mm' : ''
+  const purpose = [box, parts, repair][Math.max(0, products[target].groups.indexOf(sector))]
+  const base = [...new Set([place, box, wheel, purpose])].join(' ')
+  const tags = [
+    ['查滚轮规格', base + ' ' + part, '优先看规格表或零件图。确认接地滚轮的位置、轮宽和轴径。'],
+    [
+      '找采购部门',
       [
-        '查采购公告',
-        [place, '"' + p.keyword + '"', '采购公告 询价'].join(' '),
-        '先核对截止日期、材料和数量。往期项目可用来了解采购周期。',
-      ],
-      [
-        '找供应商入口',
-        [place, k, '供应商招募 采购 入驻 官网'].join(' '),
-        '优先看企业官网上的采购中心和新供应商注册要求。',
-      ],
-      [
-        '查生产企业',
-        [place, k, '生产厂家 联系我们 包装'].join(' '),
-        '核对工厂地址、商品包装和负责人，确认由谁采购。',
-      ],
-    ]
+        place,
+        box,
+        purpose === box ? '' : purpose,
+        '("purchasing" OR "procurement" OR "supplier registration")',
+      ].join(' '),
+      '在公司官网找采购邮箱、采购分机或新供应商登记页。',
+    ],
+    [
+      '找备件和维修业务',
+      [place, box, wheel, parts, repair].join(' '),
+      '查询是否单独提供后滚轮、更换支架或承接箱体维修。',
+    ],
+  ]
   return (
     '<div class="sources">' +
     tags
-      .map(
-        ([title, q, t], i) =>
+      .map(([title, query, t]) => {
+        const q = query.trim() + ' -site:cn -site:alibaba.com -site:made-in-china.com -site:1688.com'
+        return (
           '<div><h3>' +
           title +
           '</h3><p>' +
           t +
           '</p><small>' +
-          esc(q) +
+          esc(query) +
           '</small><div class="row">' +
-          link('https://www.baidu.com/s?wd=' + encodeURIComponent(q), '百度搜索') +
+          link('https://www.google.com/search?q=' + encodeURIComponent(q), 'Google') +
+          link('https://www.bing.com/search?q=' + encodeURIComponent(q), 'Bing') +
           btn('copyKey', '复制关键词', 'copy', 'text', 'data-val="' + esc(q) + '"') +
-          '</div></div>',
-      )
+          '</div></div>'
+        )
+      })
       .join('') +
-    '</div><div class="channel"><b>公开采购平台</b>' +
-    link('https://www.ccgp.gov.cn/', '中国政府采购网') +
-    link('https://www.cebpubservice.com/', '中国招标投标公共服务平台') +
-    link('https://cg.95306.cn/', '国铁采购平台') +
-    '</div><p class="hint">点搜索后会把上面显示的关键词交给百度。核对企业官网后，点「添加客户」把企业和原网页记进名单。</p>'
+    '</div><div class="channel"><b>公开采购公告</b>' +
+    link('https://sam.gov/content/opportunities', '美国联邦采购') +
+    link('https://ted.europa.eu/en/', '欧盟招标公告') +
+    link('https://www.find-tender.service.gov.uk/Search', '英国招标公告') +
+    '</div><p class="hint">搜索只使用上面的产品和地区关键词。核实企业所在地与官网联系方式后，再添加客户。公告请核对采购范围、报名条件和截止日期。</p>'
   )
 }
 function edit(f) {
@@ -974,18 +1120,30 @@ function edit(f) {
     '<form id="edit">' +
       auto('企业名称', 'name', m.name, 'required maxlength="100"') +
       '<div class="grid">' +
-      auto('省份', 'region', m.province ?? (tab === 1 ? area : ''), 'maxlength="30"') +
-      auto('城市', 'city', m.city, 'maxlength="30"') +
+      '<label>国家或地区<select id="region" name="region" required>' +
+      opts(
+        [['', '请选择'], ...countries.map((x) => [x, x])],
+        m.province || (tab === 1 ? area : countries.includes(province) ? province : ''),
+      ) +
+      '</select></label>' +
+      auto('城市', 'city', m.city, 'maxlength="100"') +
+      auto('州或地区', 'state', m.state, 'maxlength="80"') +
       auto(
         '行业',
         'industry',
         m.industry ?? (tab === 1 ? sector || products[target].groups[0] : ''),
         'maxlength="60"',
       ) +
-      '<label>推荐产品<select name="product">' +
-      pOpts(m.product || (tab === 1 ? target : prod || 'zip')) +
+      '<label>先核对规格<select name="product">' +
+      pOpts(m.product || (tab === 1 ? target : prod || 'roller')) +
       '</select></label></div>' +
       auto('建议联系的部门', 'role', m.role, 'maxlength="80"') +
+      '<label>渠道类别<select name="contactKind">' +
+      opts(
+        [['', '尚未分类'], ...['公司联络', '采购渠道', '销售咨询', '维修咨询'].map((x) => [x, x])],
+        m.contactKind,
+      ) +
+      '</select></label>' +
       auto('联系途径', 'channel', m.channel, 'maxlength="260" placeholder="采购渠道或公司电话"') +
       '<div class="grid">' +
       auto('公司电话', 'phone', m.phone, 'maxlength="70"') +
@@ -993,10 +1151,23 @@ function edit(f) {
       '</div>' +
       auto('业务资料网址', 'source', m.source, 'type="url" maxlength="1500"') +
       auto('联系或采购网址', 'contactUrl', m.contactUrl, 'type="url" maxlength="1500"') +
+      '<label>业务分组<select name="kind">' +
+      opts(
+        [
+          ['', '尚未分类'],
+          ['明确滚轮', '官网列出滚轮'],
+          ['箱体制造', '箱体制造'],
+          ['箱体维修', '箱体维修'],
+        ],
+        m.kind,
+      ) +
+      '</select></label>' +
       '<label>企业业务<textarea name="fact" maxlength="2000">' +
       esc(m.fact) +
-      '</textarea></label><label>第一句怎么问<textarea name="ask" placeholder="留空时按产品生成" maxlength="1000">' +
+      '</textarea></label><label>第一句怎么问<textarea name="ask" placeholder="填写中文问题" maxlength="1000">' +
       esc(m.ask) +
+      '</textarea></label><label>英文开场问题<textarea name="askEn" placeholder="留空时使用通用问题" maxlength="1500">' +
+      esc(m.askEn) +
       '</textarea></label>' +
       (m.demo ? '<p class="hint">当前为示例。要记录真实企业，请单独添加客户。</p>' : '') +
       '<div class="actions">' +
@@ -1027,7 +1198,7 @@ function dataDialog() {
     '<p>' +
       (n
         ? '当前名单有 ' + n + ' 家候选客户。'
-        : '当前为匿名演练。选择「导入名单」打开中国版的本机客户文件，或直接添加客户。') +
+        : '当前为匿名演练。选择「导入名单」打开海外滚轮的本机客户文件，或直接添加客户。') +
       '</p><div class="dataActions">' +
       btn('import', '导入名单', 'folder', 'primary') +
       btn('export', '导出备份', 'download') +
@@ -1047,7 +1218,7 @@ function help() {
   if (shared) return Team.help()
   dialog(
     '第一次使用',
-    '<ol><li>公开页从匿名示例开始。点「本机数据」导入中国版名单，或在「寻找客户」中搜索企业并添加。</li><li>点客户名称查看业务和联系途径。星标表示重点客户，点顶部数字可筛选名单。</li><li>在「沟通话术」改好文字后手动复制。演练内容不计入客户记录，网页不会发消息。</li><li>「报价测算」使用人民币，单价最多四位小数。手动发出报价后，到「跟进记录」更新状态和日期。</li><li>在「跟进计划」查看到期任务。对方要求停止联系时，请把状态设为「停止联系」。</li></ol><p>名单中的企业是待核实的潜在客户。建议联系的部门要通过官网或总机确认。</p><div class="actions">' +
+    '<ol><li>当前为本机演练。请返回登录页，输入密码后查看团队名单。</li><li>点客户名称查看业务和联系途径。星标表示重点客户，点顶部数字可筛选名单。</li><li>在「沟通话术」改好文字后手动复制。演练内容不计入客户记录，网页不会发消息。</li><li>「报价测算」可选美元、欧元、英镑和加元，单价最多四位小数。手动发出报价后，到「跟进记录」更新状态和日期。</li><li>在「跟进计划」查看到期任务。对方要求停止联系时，请把状态设为「停止联系」。</li></ol><p>名单中的企业是待核实的潜在客户。建议联系的部门要通过官网或总机确认。</p><div class="actions">' +
       btn('data', '本机数据', 'folder') +
       btn('close', '知道了', '', 'primary') +
       '</div>',
@@ -1092,14 +1263,16 @@ function csv() {
   const rows = [
     [
       '企业名称',
-      '省份',
+      '国家或地区',
+      '州或地区',
       '城市',
       '行业',
       '产品',
       '客户分组',
       '重点',
       '业务',
-      '第一句',
+      '开场问题',
+      '英文问题',
       '建议联系',
       '联系途径',
       '公司电话',
@@ -1116,12 +1289,14 @@ function csv() {
     ...pool().map((f) => [
       f.name,
       f.province,
+      f.state,
       f.city,
       f.industry,
       products[f.product].full,
       f.demo ? '匿名示例' : f.kind,
       f.star ? '是' : '否',
       f.fact,
+      f.ask,
       firstAsk(f),
       f.role,
       f.channel,
@@ -1153,7 +1328,7 @@ function csv() {
             .join(','),
         )
         .join('\r\n'),
-    '中国市场客户-' + today() + '.csv',
+    '海外滚轮客户-' + today() + '.csv',
     'text/csv;charset=utf-8',
   )
 }
@@ -1205,12 +1380,16 @@ function saveCustomer(form) {
   if (!vals.name) return toast('请填写企业名称。')
   if (
     list.some(
-      (x) => (!editing || current !== x) && x.name.replace(/\s/g, '') === vals.name.replace(/\s/g, ''),
+      (x) =>
+        (!editing || current !== x) &&
+        x.name.replace(/\s/g, '').toLowerCase() === vals.name.replace(/\s/g, '').toLowerCase(),
     )
   )
     return toast('这家企业已在名单中。')
   for (const k of ['source', 'contactUrl'])
     if (vals[k] && !url(vals[k])) return toast('请填写以 https:// 或 http:// 开头的网址。')
+  if (!isOverseas(vals.region) || !countries.includes(vals.region))
+    return toast('请从名单中选择海外国家或地区。')
   vals.province = vals.region
   delete vals.region
   if (!editing) {
@@ -1237,10 +1416,10 @@ function saveCustomer(form) {
         ...(current.drafts || []),
         ...['已确认采购方式', ...old.check, '已核对用量和交运'].filter((_, i) => current.checks?.[i]),
         q.detail,
-        q.qty && '数量 ' + q.qty + ' 只',
-        q.price && '单价 ' + q.price + ' 元 ' + (q.tax || ''),
-        q.freight && '运费 ' + q.freight + ' 元',
-        q.discount && '优惠 ' + q.discount + ' 元',
+        q.qty && '数量 ' + q.qty + ' 件',
+        q.price && '单价 ' + q.price + ' ' + (q.currency || '') + ' ' + (q.tax || ''),
+        q.freight && '运费 ' + q.freight + ' ' + (q.currency || ''),
+        q.discount && '优惠 ' + q.discount + ' ' + (q.currency || ''),
         q.ship,
         q.days,
         current.next,
@@ -1256,16 +1435,11 @@ function saveCustomer(form) {
       delete current.color
       delete current.icon
     }
+    if (current.province !== vals.province && current.drafts) current.drafts[4] = null
     if (current.source !== vals.source) {
       current.sourceLabel = ''
-      current.kind = ''
     }
   }
-  if (
-    editing &&
-    (current.phone !== vals.phone || current.email !== vals.email || current.channel !== vals.channel)
-  )
-    current.contactKind = ''
   Object.assign(current, vals)
   closeDialog()
   resetFilters()
@@ -1310,6 +1484,10 @@ document.addEventListener('submit', (e) => {
 })
 document.addEventListener('input', (e) => {
   const el = e.target
+  if (['odIn', 'lenIn'].includes(el.id)) {
+    $('mm').textContent = metricDims(+$('odIn').value, +$('lenIn').value)
+    return
+  }
   if (el.id === 'query') {
     query = el.value.trim()
     if (!scope().includes(current) && scope().length) activate(scope()[0])
@@ -1341,7 +1519,7 @@ document.addEventListener('change', async (e) => {
     try {
       replaceSet(JSON.parse((await file.text()).replace(/^\uFEFF/, '')), '导入名单')
     } catch {
-      toast('文件读取失败，请选择中国版 JSON 备份。')
+      toast('文件读取失败，请选择海外滚轮 JSON 备份。')
     }
   } else if (el.id === 'remember') {
     try {
@@ -1428,7 +1606,7 @@ document.addEventListener('click', (e) => {
     case 'import':
       return $('file').click()
     case 'export':
-      download(JSON.stringify(pack(), null, 2), '中国市场备份-' + today() + '.json', 'application/json')
+      download(JSON.stringify(pack(), null, 2), '海外滚轮备份-' + today() + '.json', 'application/json')
       if (!shared) dirty = false
       return
     case 'demo':
@@ -1445,6 +1623,21 @@ document.addEventListener('click', (e) => {
       resetFilters()
       filter = ['', 'star', '待联系', 'due'][n]
       tab = step = 0
+      refresh()
+      return
+    case 'buyers': {
+      const was = filter === 'buy'
+      resetFilters()
+      if (!was) filter = 'buy'
+      step = 0
+      refresh()
+      return
+    }
+    case 'region':
+      if (!d.value) resetFilters()
+      else if (filter === 'buy') filter = ''
+      province = d.value
+      step = 0
       refresh()
       return
     case 'filters':
@@ -1519,27 +1712,19 @@ document.addEventListener('click', (e) => {
         !$('quote').reportValidity() ||
         ![q.detail, q.tax, q.days, q.ship].every((x) => x.trim())
       )
-        return toast('请补全规格、金额、税费、收货地点、交期与有效期。')
+        return toast('请补全规格、金额、贸易术语、交货地点、交期与有效期。')
       return copy(
-        f.name +
-          '，您好！\n' +
-          q.detail +
-          '\n' +
-          q.qty +
-          ' 只 × ' +
-          q.price +
-          ' 元／只（' +
-          q.tax +
-          '）\n另收运费 ' +
-          q.freight +
-          ' 元，优惠 ' +
-          q.discount +
-          ' 元，合计人民币 ' +
-          amount +
-          ' 元。\n收货地点为' +
-          q.ship +
-          '。\n' +
+        [
+          'Quotation for ' + f.name,
+          q.detail,
+          q.qty + ' pcs × ' + q.currency + ' ' + q.price + ' per piece',
+          'Additional freight ' + q.currency + ' ' + q.freight,
+          'Discount ' + q.currency + ' ' + q.discount,
+          'Total ' + q.currency + ' ' + amount,
+          q.tax + ' ' + q.ship + ' (Incoterms 2020)',
           q.days,
+          'Qingdao Sealtech Packaging Materials Co., Ltd.',
+        ].join('\n'),
       )
     }
   }

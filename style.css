@@ -1955,3 +1955,104 @@ dialog #toast {
     font-size: 14px;
   }
 }
+
+#regions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding: 0 5px 10px;
+}
+#regions button {
+  padding: 4px 11px;
+  height: auto;
+  font-size: 15px;
+  border-radius: 7px;
+}
+#regions .selected {
+  color: #154fb0;
+  background: #e8f1ff;
+  border-color: #cfe1ff;
+}
+.question p.translation {
+  font-size: 15px;
+  color: var(--sub);
+  font-weight: 400;
+  margin-right: 12px;
+}
+.converter {
+  margin-top: 20px;
+}
+.converter output {
+  display: block;
+  padding: 14px 18px;
+  border-radius: 9px;
+  color: #154fb0;
+  background: var(--soft);
+  margin: 14px 0;
+}
+.productline span {
+  line-height: 1.55;
+}
+.insight {
+  grid-template-columns: minmax(0, 1fr) clamp(130px, 12vw, 172px);
+}
+.photo {
+  background: white;
+  border: 1px solid var(--line);
+}
+#draft {
+  font-size: 18px;
+  line-height: 1.45;
+  min-height: 310px;
+}
+@media (max-width: 660px) {
+  #regions {
+    padding: 0 0 8px;
+    gap: 4px;
+  }
+  #regions button {
+    font-size: 14px;
+    padding: 3px 9px;
+  }
+  .insight {
+    grid-template-columns: minmax(0, 1fr) 93px;
+  }
+  .question p[lang] {
+    font-size: 16px;
+  }
+  .description strong,
+  .description small {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+}
+@media (max-width: 440px) {
+  .insight {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+#regions button {
+  padding: 4px 8px;
+  font-size: 14px;
+}
+#regions {
+  gap: 3px;
+}
+.contactsInDraft {
+  margin: 0 0 12px;
+  gap: 8px;
+  overflow-wrap: anywhere;
+}
+.contactsInDraft .chip,
+.direct .chip {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+@media (min-width: 850px) and (max-width: 1200px) {
+  #regions button {
+    padding: 4px 6px;
+  }
+}
