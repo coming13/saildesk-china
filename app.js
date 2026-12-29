@@ -32,6 +32,7 @@ const paths = {
   right: 'M9 6l6 6-6 6',
   go: 'M4 12h16M14 6l6 6-6 6',
   external: 'M9 5H5q-2 0-2 2v12q0 2 2 2h12q2 0 2-2v-4M13 3h8v8M21 3 10 14',
+  saved: 'M6 3H18V21L12 17L6 21Z',
   star: 'M12 2l3.1 6.4 7 1-5.1 5 1.3 7L12 18l-6.3 3.4 1.3-7-5.1-5 7-1z',
   users:
     'M3 20v-1a6 6 0 0 1 6-6h1a6 6 0 0 1 6 6v1 M13.5 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0 M17 4q6 3.5 0 7M18 14q4 1 4 6',
@@ -250,6 +251,26 @@ function validate(obj) {
       'rank',
       'contactKind',
       'moreUrl',
+      'signal',
+      'signalReason',
+      'checkedOn',
+      'needType',
+      'needDate',
+      'needUntil',
+      'needExcerpt',
+      'needPosition',
+      'needSource',
+      'needLabel',
+      'needFact',
+      'needCaveat',
+      'orderUrl',
+      'orderLabel',
+      'additionalUrl',
+      'additionalLabel',
+      'response',
+      'replyText',
+      'replyDate',
+      'replyEnd',
     ]) {
       if (row[k] != null && (typeof row[k] !== 'string' || row[k].length > 12000)) bad()
       r[k] = row[k] || ''
@@ -264,7 +285,8 @@ function validate(obj) {
       bad()
     ids.add(r.id)
     if ((r.stage && !stages.includes(r.stage)) || (r.date && !/^\d{4}-\d\d-\d\d$/.test(r.date))) bad()
-    for (const k of ['source', 'contactUrl']) if (r[k] && !url(r[k])) bad()
+    for (const k of ['source', 'contactUrl', 'needSource', 'orderUrl', 'additionalUrl'])
+      if (r[k] && !url(r[k])) bad()
     if (Object.prototype.hasOwnProperty.call(paths, row.icon) && typeof row.icon === 'string')
       r.icon = row.icon
     if (['blue', 'green', 'orange', 'cyan', 'violet'].includes(row.color)) r.color = row.color
@@ -297,55 +319,263 @@ const stage = (f) => f.stage || stages[0],
 const planned = (f) => !['停止联系', '暂停跟进'].includes(stage(f)) && !!f.date
 const due = (f) => planned(f) && f.date <= today()
 const real = () => list.filter((x) => !x.demo)
+function rating(f) {
+  const type = demand(f)
+  if (f.demo || stopped(f) || stage(f) === '暂停跟进' || type === 'declined') return 0
+  if (type === 'live') return 2
+  const confirmed = f.response === 'plan' && f.replyText?.trim() && f.replyDate && f.replyDate <= today()
+  if (confirmed && ageDays(f.replyDate) <= 180) return 2
+  if (f.signal === 'weak') return 0
+  if (f.signal === 'import' && type === 'past' && ageDays(f.needDate) <= 365) return 2
+  if (f.signal === 'repair' && f.needSource && ageDays(f.checkedOn) <= 365) return 2
+  return f.kind === '明确滚轮' || f.signal === 'fit' || f.needSource || confirmed || type === 'expired'
+    ? 1
+    : 0
+}
+function ageDays(d) {
+  const n = (Date.parse(today()) - Date.parse(d)) / 86400000
+  return n >= 0 ? n : Infinity
+}
+function ratingWhy(f) {
+  const n = rating(f)
+  if (stopped(f) || stage(f) === '暂停跟进') return '联系已暂停。'
+  if (demand(f) === 'declined') return '已收到暂不采购的答复。'
+  if (demand(f) === 'live') return '客户明确询购滚轮，仍在报价期内。'
+  if (n === 2 && f.response === 'plan' && ageDays(f.replyDate) <= 180)
+    return '近半年对方确认有采购计划，报价时间待定。'
+  if (n < 2 && ['import', 'repair'].includes(f.signal))
+    return '最近核对的到货或维修资料已超过一年，先核实近况。'
+  if (f.signalReason) return f.signalReason
+  if (!n) return '现有业务资料没有明确说明是否使用目标滚轮。'
+  if (f.needSource) return '有相关项目记录，需向对方确认滚轮由谁采购。'
+  if (f.kind !== '明确滚轮') return '请核对下一次采购时间。'
+  return '业务涉及目标滚轮，尚未查到近期外购或补货记录。'
+}
+function stars(f) {
+  const n = rating(f)
+  return n
+    ? '<span class="rating" role="img" aria-label="' +
+        n +
+        '颗星" title="' +
+        esc(ratingWhy(f)) +
+        '">' +
+        ico('star', 17).repeat(n) +
+        '</span>'
+    : ''
+}
+const gradeFilters = { two: '两星 · 优先联系', one: '一星 · 业务相关', zero: '未标星' }
+const byGrade = { two: 2, one: 1, zero: 0 }
+function ratingGuide() {
+  return (
+    '<details class="ratingGuide"><summary>星级怎么算</summary>' +
+    '<p><b>★★ 优先联系</b>　客户近半年确认采购、有可报价的询价，或近一年进口过匹配的滚轮。明确承接钢制后滚轮更换并备有维修材料的，也值得优先问。</p>' +
+    '<p><b>★ 业务相关</b>　有产品目录、装配、维修或整箱项目。单有采购邮箱不加星。资料不足、用途不符或对方拒绝时不标星。</p>' +
+    '<p>星级决定联系顺序。“正在询价”另看报价期限。团队在跟进记录里登记答复后，星级随之更新。</p>' +
+    '<div class="demandLinks">' +
+    link(
+      'https://experts.illinois.edu/en/publications/identifying-key-customers-for-novel-industrial-products/',
+      '工业品复购研究',
+    ) +
+    link('https://www.sciencedirect.com/science/article/pii/S092552731930101X', '备件与维修研究') +
+    link(
+      'https://www.marathonequipment.com/wp-content/uploads/2021/12/2021-marathon-warranty-policy-6-1-2021.pdf#page=13',
+      '滚轮更换工时表',
+    ) +
+    '</div></details>'
+  )
+}
+
+const demandNames = {
+  supplier: '可申请供货',
+  live: '正在询价',
+  plan: '有采购计划',
+  past: '曾进口滚轮',
+  package: '整箱配套',
+  maintenance: '维修记录',
+  unknown: '待核实',
+  declined: '暂无需求',
+  expired: '询价已过期',
+}
+function demand(f) {
+  if (f.demo) return 'unknown'
+  if (f.response === 'no') return 'declined'
+  if (f.response === 'plan' && f.replyDate && f.replyText?.trim() && ageDays(f.replyDate) <= 180)
+    return 'plan'
+  if (
+    f.response === 'yes' &&
+    f.replyText?.trim() &&
+    f.replyDate &&
+    f.replyDate <= today() &&
+    f.replyEnd &&
+    f.replyEnd >= f.replyDate
+  ) {
+    return f.replyEnd >= today() ? 'live' : 'expired'
+  }
+  if (
+    f.needType === 'open' &&
+    f.needSource &&
+    f.needExcerpt &&
+    f.needDate &&
+    f.needUntil &&
+    f.needDate <= today()
+  ) {
+    return f.needUntil >= today() ? 'live' : 'expired'
+  }
+  return f.needSource && ['supplier', 'past', 'package', 'maintenance'].includes(f.needType)
+    ? f.needType
+    : 'unknown'
+}
+function demandCard(f) {
+  if (f.demo) return ''
+  const type = demand(f),
+    documented = f.needFact && f.needSource
+  const manual = !!f.response
+  const hint = {
+    unknown:
+      f.kind === '明确滚轮'
+        ? '官网列过滚轮。还需问清是否外购、下次用量和采购时间。'
+        : '仅有业务资料。先问是否使用这种滚轮、谁负责采购。',
+    plan: '客户已确认采购计划，尚未约定报价期限。',
+    past: '有滚轮到货记录，尚未确认下一批采购。',
+    package: '项目涉及整箱配套，尚未确认单独外购滚轮。',
+    supplier: '可登记供应商资料，当前未见具体采购批次。',
+    maintenance: '需要核对谁负责备件和下一次更换时间。',
+    live: '请核对询价原文、图纸和报价截止时间。',
+    expired: '已过报价期限，需重新确认采购计划。',
+    declined: '对方已表示暂无需求。',
+  }[type]
+  const ttl = manual ? (f.response === 'yes' ? f.replyEnd : '') : f.needUntil
+  return (
+    '<section class="demand ' +
+    type +
+    '"><div class="row"><h3>采购需求</h3>' +
+    stars(f) +
+    '<b>' +
+    demandNames[type] +
+    '</b>' +
+    (ttl ? '<span>报价截止 ' + esc(ttl) + '</span>' : '') +
+    '</div><p class="verdict">' +
+    esc(ratingWhy(f)) +
+    '</p>' +
+    (documented && !manual ? '<p>' + esc(hint) + '</p>' : '') +
+    (manual ? '<p>客户答复　' + esc([f.replyDate, f.replyText].filter(Boolean).join(' · ')) + '</p>' : '') +
+    (documented
+      ? '<p class="finding">' +
+        esc(f.needFact) +
+        '</p><div class="sourceQuote"><strong>' +
+        esc(f.needDate || '原文') +
+        '</strong>　' +
+        esc(f.needExcerpt) +
+        '</div>' +
+        '<div class="demandLinks">' +
+        link(f.needSource, f.needLabel || '查看原文') +
+        link(f.orderUrl, f.orderLabel || '查看合同') +
+        link(f.additionalUrl, f.additionalLabel || '补充资料') +
+        '</div>' +
+        '<div class="where">' +
+        esc(f.needPosition) +
+        '</div><div class="where">' +
+        esc(f.needCaveat) +
+        '</div>'
+      : '<div class="demandLinks">' +
+        link(f.source, f.sourceLabel || '查看业务原文') +
+        (f.contactKind === '采购渠道' ? '<span>采购联系方式仅供核实。</span>' : '') +
+        '</div>') +
+    ratingGuide() +
+    '</section>'
+  )
+}
+function demandForm(f) {
+  return f.demo
+    ? ''
+    : '<details class="recordNeed" ' +
+        (f.response ? 'open' : '') +
+        '><summary>记录采购答复 · ' +
+        demandNames[demand(f)] +
+        '</summary>' +
+        '<p class="hint">对方明确询购滚轮时，记录原话、规格或数量和报价期限。过期后自动移出“正在询价”。</p>' +
+        '<div class="grid"><label>客户答复<select name="response" id="response">' +
+        opts(
+          [
+            ['', '尚未确认'],
+            ['plan', '确认有计划，期限待定'],
+            ['yes', '明确询购滚轮，有报价期限'],
+            ['no', '暂无需求'],
+          ],
+          f.response,
+        ) +
+        '</select></label>' +
+        auto('收到答复', 'replyDate', f.replyDate, 'type="date" max="' + today() + '"') +
+        auto('报价截止', 'replyEnd', f.replyEnd, 'type="date"') +
+        auto(
+          '原话、规格或数量及来源',
+          'replyText',
+          f.replyText,
+          'maxlength="800" placeholder="如邮件、电话及对方原话"',
+        ) +
+        '</div></details>'
+}
+
 const pool = () => (real().length ? real() : list)
 const scope = () =>
-  pool().filter(
-    (f) =>
-      (!query ||
-        [
-          f.name,
-          f.province,
-          f.city,
-          f.state,
-          f.askEn,
-          f.why,
-          f.industry,
-          f.product,
-          products[f.product].full,
-          f.fact,
-          f.kind,
-          f.channel,
-          f.phone,
-          f.email,
-          f.contact,
-          f.contactKind,
-          f.updatedBy,
-        ]
-          .join(' ')
-          .toLowerCase()
-          .includes(query.toLowerCase())) &&
-      (!prod || prod === f.product) &&
-      (!province ||
-        province === f.province ||
-        (province === '欧洲' && europe.includes(f.province)) ||
-        (province === '北美' && ['美国', '加拿大', '墨西哥'].includes(f.province))) &&
-      (!filter ||
-        (filter === 'phone'
-          ? !!f.phone
-          : filter === 'mail'
-            ? !!f.email
-            : filter === 'explicit'
-              ? f.kind === '明确滚轮'
-              : filter === 'newly'
-                ? f.id.startsWith('c')
-                : filter === 'star'
-                  ? f.star
-                  : filter === 'due'
-                    ? due(f)
-                    : filter === 'buy'
-                      ? f.contactKind === '采购渠道'
-                      : filter === stage(f))),
-  )
+  pool()
+    .filter(
+      (f) =>
+        (!query ||
+          [
+            f.name,
+            f.province,
+            f.city,
+            f.state,
+            f.askEn,
+            f.why,
+            f.industry,
+            f.product,
+            products[f.product].full,
+            f.fact,
+            f.kind,
+            f.channel,
+            f.phone,
+            f.email,
+            f.contact,
+            f.contactKind,
+            f.updatedBy,
+            f.needFact,
+            f.needPosition,
+            f.needExcerpt,
+            f.replyText,
+            demandNames[demand(f)],
+          ]
+            .join(' ')
+            .toLowerCase()
+            .includes(query.toLowerCase())) &&
+        (!prod || prod === f.product) &&
+        (!province ||
+          province === f.province ||
+          (province === '欧洲' && europe.includes(f.province)) ||
+          (province === '北美' && ['美国', '加拿大', '墨西哥'].includes(f.province))) &&
+        (!filter ||
+          (Object.hasOwn(byGrade, filter)
+            ? rating(f) === byGrade[filter]
+            : Object.hasOwn(demandNames, filter)
+              ? demand(f) === filter
+              : filter === 'phone'
+                ? !!f.phone
+                : filter === 'mail'
+                  ? !!f.email
+                  : filter === 'explicit'
+                    ? f.kind === '明确滚轮'
+                    : filter === 'newly'
+                      ? f.id.startsWith('c')
+                      : filter === 'star'
+                        ? f.star
+                        : filter === 'due'
+                          ? due(f)
+                          : filter === 'buy'
+                            ? f.contactKind === '采购渠道'
+                            : filter === stage(f))),
+    )
+    .sort((a, b) => rating(b) - rating(a) || Number(demand(b) === 'live') - Number(demand(a) === 'live'))
 function resetFilters() {
   query = filter = prod = province = ''
 }
@@ -374,7 +604,7 @@ function hero() {
       p.filter((f) => stage(f) === '待联系').length,
       p.filter(due).length,
     ]
-  $('stats').innerHTML = ['候选客户', '重点客户', '待联系', '到期跟进']
+  $('stats').innerHTML = ['候选客户', '已收藏', '待联系', '到期跟进']
     .map((l, i) => btn('metric', '<b>' + counts[i] + '</b>' + l, '', '', 'data-n="' + i + '"'))
     .join('')
   privacy()
@@ -436,6 +666,29 @@ function results() {
       filter === 'buy' ? 'selected' : 'plain',
       'aria-pressed="' + (filter === 'buy') + '"',
     )
+  if (real().length)
+    $('regions').innerHTML +=
+      '<div class="purchases" aria-label="按采购需求筛选">' +
+      ['two', 'one', 'zero', 'live']
+        .map((k) =>
+          btn(
+            'demand',
+            { two: '★★', one: '★', zero: '未标星', live: '正在询价' }[k] +
+              ' ' +
+              pool().filter((f) => (k === 'live' ? demand(f) === 'live' : rating(f) === byGrade[k])).length,
+            '',
+            filter === k ? 'selected' : 'plain',
+            'title="' +
+              (gradeFilters[k] || demandNames[k]) +
+              '" data-value="' +
+              k +
+              '" aria-pressed="' +
+              (filter === k) +
+              '"',
+          ),
+        )
+        .join('') +
+      '</div>'
   $('count').textContent = res.length
   $('results').innerHTML =
     (filter || province || prod
@@ -447,8 +700,10 @@ function results() {
               province,
               products[prod]?.title,
               {
+                ...gradeFilters,
+                ...demandNames,
                 due: '到期跟进',
-                star: '重点客户',
+                star: '已收藏',
                 buy: '采购渠道',
                 phone: '有电话',
                 mail: '有邮箱',
@@ -481,16 +736,29 @@ function results() {
               esc(f.name) +
               '</strong><small>' +
               esc([f.province, f.industry].filter(Boolean).join(' · ') || products[f.product].title) +
-              '</small></span>' +
+              '</small>' +
+              (f.demo
+                ? ''
+                : stars(f) +
+                  '<span class="needTag ' +
+                  demand(f) +
+                  '">' +
+                  demandNames[demand(f)] +
+                  '</span>') +
+              '</span>' +
               (f.star
-                ? '<span class="star">' + ico('star', 16) + '</span>'
+                ? '<span class="bookmarked" title="已收藏">' + ico('saved', 16) + '</span>'
                 : due(f)
                   ? ico('clock', 16)
                   : ico('right', 16)) +
               '</button>',
           )
           .join('')
-      : '<div class="empty">没有符合条件的客户。<br>' + btn('reset', '清除筛选', '', 'text') + '</div>') +
+      : '<div class="empty">' +
+        (filter === 'live' ? '还没有确认且未过期的滚轮询价。可先查看两星客户。' : '没有符合条件的客户。') +
+        '<br>' +
+        btn('reset', '清除筛选', '', 'text') +
+        '</div>') +
     '</div>'
   const chosen = $('side').querySelector('.chosen')
   if (chosen) {
@@ -532,7 +800,7 @@ function detail() {
     '</h2>' +
     status(f) +
     '</div><div class="row manage">' +
-    tiny('star', f.star ? '取消重点' : '设为重点', 'star', 'plain ' + (f.star ? 'star' : '')) +
+    tiny('star', f.star ? '取消收藏' : '收藏客户', 'saved', 'plain ' + (f.star ? 'bookmarked' : '')) +
     tiny('edit', '编辑客户', 'edit', 'plain') +
     '</div></div>' +
     '<div class="meta">' +
@@ -562,14 +830,19 @@ function photo(f) {
 }
 function overview(f, p) {
   return (
+    demandCard(f) +
     '<div class="insight"><div class="facts"><div class="row"><h3>' +
-    (f.demo ? '业务场景' : '企业业务') +
+    (f.demo ? '业务场景' : f.needFact === f.fact ? '产品核对' : '企业业务') +
     '</h3>' +
     (f.kind ? '<span class="mark">' + esc(f.kind === '明确滚轮' ? '官网列出滚轮' : f.kind) + '</span>' : '') +
     '</div><p>' +
-    esc(f.fact || '先确认采购的是后接地滚轮、前导向轮还是整套支架。') +
+    (f.fact === f.needFact
+      ? esc(f.industry)
+      : esc(f.fact || '先确认采购的是后接地滚轮、前导向轮还是整套支架。')) +
     '</p>' +
-    (f.source ? link(f.source, f.sourceLabel || '查看资料') : '') +
+    (f.source && (f.needSource || f.demo) && f.source !== f.needSource
+      ? link(f.source, f.sourceLabel || '查看资料')
+      : '') +
     '<h3>先核对规格</h3><div class="productline">' +
     btn('product', esc(p.full) + ico('right', 15), '', 'chip', 'data-key="' + f.product + '"') +
     '<span>' +
@@ -644,8 +917,10 @@ function filters() {
       opts(
         [
           ['', '全部客户'],
-          ['star', '重点客户'],
+          ['star', '已收藏'],
           ['due', '到期跟进'],
+          ...Object.entries(gradeFilters),
+          ...Object.entries(demandNames),
           ['explicit', '官网列出滚轮'],
           ['phone', '有电话'],
           ['mail', '有邮箱'],
@@ -911,7 +1186,9 @@ function follow(f, p) {
       )
       .join('') +
     '</div>' +
-    '<form id="follow"><div class="grid"><label>当前状态<select id="stage" name="stage">' +
+    '<form id="follow">' +
+    demandForm(f) +
+    '<div class="grid"><label>当前状态<select id="stage" name="stage">' +
     opts(
       stages.map((x) => [x, x]),
       stage(f),
@@ -1174,6 +1451,8 @@ function edit(f) {
           ['明确滚轮', '官网列出滚轮'],
           ['箱体制造', '箱体制造'],
           ['箱体维修', '箱体维修'],
+          ['项目资料', '项目资料'],
+          ['进口记录', '进口记录'],
         ],
         m.kind,
       ) +
@@ -1234,7 +1513,7 @@ function help() {
   if (shared) return Team.help()
   dialog(
     '第一次使用',
-    '<ol><li>当前为本机演练。请返回登录页，输入密码后查看团队名单。</li><li>点客户名称查看业务和联系途径。星标表示重点客户，点顶部数字可筛选名单。</li><li>在「沟通话术」改好文字后手动复制。演练内容不计入客户记录，网页不会发消息。</li><li>「报价测算」可选美元、欧元、英镑和加元，单价最多四位小数。手动发出报价后，到「跟进记录」更新状态和日期。</li><li>在「跟进计划」查看到期任务。对方要求停止联系时，请把状态设为「停止联系」。</li></ol><p>名单中的企业是待核实的潜在客户。建议联系的部门要通过官网或总机确认。</p><div class="actions">' +
+    '<ol><li>当前为本机演练。请返回登录页，输入密码后查看团队名单。</li><li>点客户名称查看业务和联系途径。两星优先联系，一星业务相关。书签表示手动收藏。</li><li>在「沟通话术」改好文字后手动复制。演练内容不计入客户记录，网页不会发消息。</li><li>「报价测算」可选美元、欧元、英镑和加元，单价最多四位小数。手动发出报价后，到「跟进记录」更新状态和日期。</li><li>在「跟进计划」查看到期任务。对方要求停止联系时，请把状态设为「停止联系」。</li></ol><p>名单中的企业是待核实的潜在客户。建议联系的部门要通过官网或总机确认。</p><div class="actions">' +
       btn('data', '本机数据', 'folder') +
       btn('close', '知道了', '', 'primary') +
       '</div>',
@@ -1284,8 +1563,22 @@ function csv() {
       '城市',
       '行业',
       '产品',
+      '联系星级',
+      '星级理由',
+      '滚轮采购需求',
+      '项目或进口记录',
+      '原文日期',
+      '原文短摘',
+      '查找位置',
+      '原文链接',
+      '相关合同',
+      '补充资料',
+      '尚需确认',
+      '答复日期',
+      '客户答复',
+      '报价截止',
       '客户分组',
-      '重点',
+      '收藏',
       '业务',
       '开场问题',
       '英文问题',
@@ -1309,6 +1602,20 @@ function csv() {
       f.city,
       f.industry,
       products[f.product].full,
+      '★'.repeat(rating(f)),
+      ratingWhy(f),
+      demandNames[demand(f)],
+      f.needFact,
+      f.needDate,
+      f.needExcerpt,
+      f.needPosition,
+      f.needSource,
+      f.orderUrl,
+      f.additionalUrl,
+      f.needCaveat,
+      f.replyDate,
+      f.replyText,
+      f.response === 'yes' ? f.replyEnd : f.needUntil,
       f.demo ? '匿名示例' : f.kind,
       f.star ? '是' : '否',
       f.fact,
@@ -1408,6 +1715,8 @@ function saveCustomer(form) {
     return toast('请从名单中选择海外国家或地区。')
   vals.province = vals.region
   delete vals.region
+  if (editing && current.name !== vals.name && (current.needSource || current.response))
+    return toast('这条记录已关联采购原文或答复。新公司请单独添加。')
   if (!editing) {
     if (real().length >= 2000) return toast('本名单已达 2000 家，请先分批备份。')
     if (!real().length) {
@@ -1469,7 +1778,33 @@ function saveFollow(form) {
     v.date = ''
     v.next = ''
   }
-  const text = [v.stage, v.note.trim(), v.date ? '下次跟进 ' + v.date : '', v.next].filter(Boolean).join('\n')
+  if (v.response && (!v.replyText.trim() || !v.replyDate || v.replyDate > today()))
+    return toast('请填写答复日期和客户原话，再保存。')
+  if (v.response === 'yes' && (!v.replyEnd || v.replyEnd < v.replyDate))
+    return toast('请核对报价截止日期。没有明确期限时，请选“确认有计划，期限待定”。')
+  if (v.response !== 'yes') v.replyEnd = ''
+  if (!v.response) {
+    v.replyDate = ''
+    v.replyText = ''
+  }
+  const text = [
+    v.stage,
+    v.note.trim(),
+    v.response
+      ? [
+          v.response === 'yes' ? '询购滚轮' : v.response === 'plan' ? '确认有采购计划' : '暂无需求',
+          v.replyDate,
+          v.replyText,
+          v.replyEnd && '报价截止 ' + v.replyEnd,
+        ]
+          .filter(Boolean)
+          .join(' · ')
+      : '',
+    v.date ? '下次跟进 ' + v.date : '',
+    v.next,
+  ]
+    .filter(Boolean)
+    .join('\n')
   Object.assign(current, v, {
     note: '',
     history: [
@@ -1641,6 +1976,14 @@ document.addEventListener('click', (e) => {
       tab = step = 0
       refresh()
       return
+    case 'demand': {
+      const was = filter === d.value
+      resetFilters()
+      filter = was ? '' : d.value
+      step = 0
+      refresh()
+      return
+    }
     case 'buyers': {
       const was = filter === 'buy'
       resetFilters()

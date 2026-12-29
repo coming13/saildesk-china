@@ -2081,3 +2081,184 @@ dialog #toast {
   text-decoration: underline;
   text-underline-offset: 3px;
 }
+
+/* Priority and purchase history are independent of saved bookmarks. */
+#regions .purchases {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+  border-top: 1px solid var(--line);
+  margin-top: 5px;
+  padding-top: 7px;
+}
+#regions .purchases button {
+  padding: 5px 7px;
+  font-size: 14px;
+  min-width: 0;
+}
+#regions .purchases [data-value='two'],
+#regions .purchases [data-value='one'] {
+  color: #8f5300;
+  background: #fff7e2;
+}
+#regions .purchases button.selected {
+  border-color: #3869cc;
+  background: #e8f1ff;
+  color: #154fb0;
+}
+.rating {
+  display: inline-flex;
+  align-items: center;
+  color: #ab6504;
+  vertical-align: middle;
+  gap: 2px;
+  white-space: nowrap;
+}
+.rating svg {
+  fill: #ffbf31;
+  stroke-width: 1.55;
+}
+.bookmarked {
+  margin-left: auto;
+  color: #3368c4;
+}
+.bookmarked svg {
+  fill: #d7e8ff;
+}
+.needTag {
+  display: inline-block;
+  margin: 4px 0 0 6px;
+  font-size: 14px;
+  color: #516785;
+  font-weight: 400;
+  vertical-align: middle;
+}
+.needTag.live,
+.needTag.plan,
+.needTag.past {
+  color: #006651;
+  font-weight: 700;
+}
+.demand,
+.recordNeed {
+  border: 1px solid #d5e2fb;
+  border-left: 4px solid #5881dc;
+  border-radius: 12px;
+  padding: 15px 19px;
+  margin: 17px 0 8px;
+  line-height: 1.55;
+  background: #f6f9ff;
+  overflow-wrap: anywhere;
+}
+.demand.live,
+.demand.plan,
+.demand.past {
+  border-color: #b6dfd6;
+  border-left-color: #14866e;
+  background: #f2fbf8;
+}
+.demand.unknown,
+.demand.expired,
+.demand.declined {
+  border-color: #f1dfbf;
+  border-left-color: #d39737;
+  background: #fffbf3;
+}
+.demand .row {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.demand .row h3 {
+  margin: 0;
+  font-size: 19px;
+}
+.demand .row b {
+  font-size: 15px;
+  background: #e0eaff;
+  color: #224e9b;
+  padding: 2px 9px;
+  border-radius: 6px;
+}
+.demand.live .row b,
+.demand.past .row b,
+.demand.plan .row b {
+  background: #d6f3ea;
+  color: #006552;
+}
+.demand.unknown .row b,
+.demand.expired .row b,
+.demand.declined .row b {
+  background: #faebc9;
+  color: #754407;
+}
+.demand p {
+  margin: 5px 0 0;
+  color: #263f61;
+}
+.demand p.verdict {
+  font-weight: bold;
+  font-size: 17px;
+}
+.demand .where,
+.demandLinks span,
+.ratingGuide,
+.recordNeed .hint {
+  color: #4a617b;
+  font-size: 15px;
+}
+.demandLinks {
+  display: flex;
+  align-items: center;
+  gap: 4px 16px;
+  flex-wrap: wrap;
+  margin: 7px 0 4px;
+  font-size: 15px;
+}
+.demandLinks a {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.sourceQuote {
+  background: white;
+  border-radius: 6px;
+  padding: 7px 11px;
+  margin: 9px 0 6px;
+  font-size: 15px;
+  line-height: 1.45;
+  color: #1f425e;
+}
+.ratingGuide {
+  margin-top: 8px;
+}
+.ratingGuide summary,
+.recordNeed summary {
+  cursor: pointer;
+  color: #2858af;
+  font-weight: bold;
+}
+.recordNeed .grid {
+  margin: 10px 0 6px;
+}
+.recordNeed {
+  margin-bottom: 20px;
+}
+@media (max-width: 600px) {
+  .demand,
+  .recordNeed {
+    padding: 12px 13px;
+  }
+  .demand .row {
+    gap: 8px;
+  }
+  .demand p.verdict {
+    font-size: 16px;
+  }
+  .demand .where,
+  .ratingGuide {
+    font-size: 14px;
+  }
+  #regions .purchases button {
+    padding: 4px 5px;
+  }
+}
