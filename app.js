@@ -339,7 +339,23 @@ function rating(f) {
     ageDays(f.checkedOn) <= 365
   )
     return 2
-  if (f.signal === 'repair' && f.needSource && ageDays(f.checkedOn) <= 365) return 2
+  if (
+    f.signal === 'repair' &&
+    ['maintenance', 'contract'].includes(type) &&
+    f.needSource &&
+    f.needExcerpt &&
+    ageDays(f.checkedOn) <= 365
+  )
+    return 2
+  if (
+    f.signal === 'supply' &&
+    type === 'stock' &&
+    f.needSource &&
+    f.needExcerpt &&
+    f.orderUrl &&
+    ageDays(f.checkedOn) <= 365
+  )
+    return 2
   return f.kind === '明确滚轮' || f.signal === 'fit' || f.needSource || confirmed || type === 'expired'
     ? 1
     : 0
@@ -355,8 +371,8 @@ function ratingWhy(f) {
   if (demand(f) === 'live') return '客户明确询购滚轮，仍在报价期内。'
   if (n === 2 && f.response === 'plan' && ageDays(f.replyDate) <= 180)
     return '近半年对方确认有采购计划，报价时间待定。'
-  if (n < 2 && ['import', 'repair', 'pastActive'].includes(f.signal))
-    return '最近核对的到货或维修资料已超过一年，先核实近况。'
+  if (n < 2 && ['import', 'repair', 'pastActive', 'supply'].includes(f.signal))
+    return '请重新核对到货、换轮或备货情况。'
   if (f.signalReason) return f.signalReason
   if (!n) return '现有业务资料没有明确说明是否使用目标滚轮。'
   if (f.needSource) return '有相关项目记录，需向对方确认滚轮由谁采购。'
@@ -379,6 +395,8 @@ const gradeFilters = {
   two: '两星 · 优先联系',
   one: '一星 · 业务相关',
   zero: '未标星',
+  reachable: '两星 · 有电话或邮箱',
+  recorded: '两星 · 有提单或维修项目',
   china: '中国供货记录',
   chinaTop: '中国供货 · 两星有联系方式',
 }
@@ -392,6 +410,9 @@ function hasChinaSupply(f) {
   return ['cnPort', 'cnSupplier'].includes(f.tradeKind) && !!(f.needSource && f.tradeBills && f.tradeUrl)
 }
 function matchesPriority(f, k) {
+  if (k === 'reachable') return rating(f) === 2 && !!(f.phone || f.email)
+  if (k === 'recorded') return rating(f) === 2 && ['past', 'contract'].includes(f.needType) && !!f.needSource
+  if (k === 'contract') return demand(f) === 'contract'
   if (k === 'china') return hasChinaSupply(f)
   if (k === 'chinaTop') return hasChinaSupply(f) && rating(f) === 2 && !!(f.phone || f.email)
   if (k === 'live') return demand(f) === 'live'
@@ -414,8 +435,9 @@ function shipment(f) {
 function ratingGuide() {
   return (
     '<details class="ratingGuide"><summary>星级怎么算</summary>' +
-    '<p><b>★★ 优先联系</b>　客户近半年确认采购、有可报价的询价，或近一年进口过匹配的滚轮。有较早的滚轮提单，官网仍有对应产品，且曾多次进货或近期仍进口相关配件，也可优先联系。维修商须明确提供换轮，并有备件、具体轮型或维修项目可核对。</p>' +
-    '<p><b>★ 业务相关</b>　有产品目录、装配、维修或整箱项目。单有采购邮箱不加星。资料不足、用途不符或对方拒绝时不标星。</p>' +
+    '<p><b>★★ 优先联系</b>　先看近半年确认的采购计划、仍能报价的询价和近一年的滚轮到货记录。较早的提单要能对上现用产品，还要有多次进货、近期同类配件进口或后续供箱项目。</p>' +
+    '<p>维修商须有具体换轮项目，或明确承接该类箱体的滚轮更换、安装。备件商须明确为接地轮备货，并能核对型号、批量供货或安装安排。这些资料每年需重新核对。外购时间和数量还要向对方确认。</p>' +
+    '<p><b>★ 业务相关</b>　仅列出产品、库存余数、一般维修或整箱配置。单有采购邮箱不加星。资料不足、用途不符或对方拒绝时不标星。</p>' +
     '<p>“中国供货”包括中国装运、原产国为中国或发货企业在中国的提单。收货方可能是代理。星级决定联系顺序。“正在询价”另看报价期限。团队在跟进记录里登记答复后，星级随之更新。</p>' +
     '<div class="demandLinks">' +
     link(
@@ -432,13 +454,14 @@ function ratingGuide() {
 }
 
 const demandNames = {
-  stock: '库存记录',
+  contract: '换轮项目',
+  stock: '备件库存',
   supplier: '可申请供货',
   live: '正在询价',
   plan: '有采购计划',
   past: '曾进口滚轮',
   package: '整箱配套',
-  maintenance: '维修记录',
+  maintenance: '换轮服务',
   unknown: '待核实',
   declined: '暂无需求',
   expired: '询价已过期',
@@ -468,7 +491,8 @@ function demand(f) {
   ) {
     return f.needUntil >= today() ? 'live' : 'expired'
   }
-  return f.needSource && ['supplier', 'past', 'package', 'maintenance', 'stock'].includes(f.needType)
+  return f.needSource &&
+    ['supplier', 'past', 'package', 'maintenance', 'stock', 'contract'].includes(f.needType)
     ? f.needType
     : 'unknown'
 }
@@ -486,6 +510,7 @@ function demandCard(f) {
     past: '有滚轮到货记录，尚未确认下一批采购。',
     package: '项目涉及整箱配套，尚未确认单独外购滚轮。',
     supplier: '可登记供应商资料，当前未见具体采购批次。',
+    contract: '项目列有滚轮维修或更换，下一批采购安排待确认。',
     stock: '库存数量会变化，补货安排需向采购部确认。',
     maintenance: '需要核对谁负责备件和下一次更换时间。',
     live: '请核对询价原文、图纸和报价截止时间。',
@@ -721,7 +746,7 @@ function results() {
   if (real().length)
     $('regions').innerHTML +=
       '<div class="purchases" aria-label="按采购需求筛选">' +
-      ['two', 'one', 'zero', 'live', 'china', 'chinaTop']
+      ['two', 'one', 'zero', 'live', 'china', 'chinaTop', 'contract']
         .map((k) =>
           btn(
             'demand',
@@ -730,6 +755,7 @@ function results() {
               one: '★',
               zero: '未标星',
               live: '正在询价',
+              contract: '换轮项目',
               china: '中国供货',
               chinaTop: '中国供货 · ★★ 可联系',
             }[k] +
