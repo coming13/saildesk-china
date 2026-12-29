@@ -1,15 +1,15 @@
 'use strict'
 const apiBase = 'https://saildesk-cn-sync-8c29.qf-cloud-3a4bced7.workers.dev'
-const secondarySite = ''
+const secondarySite = 'https://sealtech-rollers-8c29.pages.dev'
 const githubSite = 'https://coming13.github.io/saildesk-china/'
 const Team = (() => {
   const alternate = $('alternative')
   const onGithub = location.origin === new URL(githubSite).origin
   alternate.href = onGithub ? (secondarySite || apiBase) + '/' : githubSite
   alternate.textContent = onGithub ? '打开备用网址' : '打开 GitHub 网址'
-  alternate.hidden=false
+  alternate.hidden = false
   const endpoints = secondarySite ? [secondarySite + '/api', apiBase] : [apiBase]
-  let preferred = endpoints[0]
+  let preferred = location.origin === apiBase ? apiBase : endpoints[0]
   let room = null,
     busy = false,
     timerId,
@@ -106,7 +106,7 @@ const Team = (() => {
     if (e.empty) return '团队名单还未准备好。'
     if (e.record) return '客户资料未能解密或读取，请刷新页面。原记录未被改动。'
     if (navigator.onLine === false) return '电脑当前未联网。连上网络后请重新登录。'
-    return '网页已打开，但未连上团队服务。请换网络重试。'
+    return '网页已打开，但两条连接均超时。请检查网络或切换至手机热点重试。'
   }
   async function signIn(e) {
     e.preventDefault()
