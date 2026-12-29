@@ -2219,6 +2219,37 @@ dialog #toast {
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.shipment {
+  margin: 10px 0;
+  padding: 9px 12px;
+  border-radius: 8px;
+  background: #e6f4f1;
+  color: #075c51;
+  font-size: 15px;
+  overflow-wrap: anywhere;
+}
+.shipment .row {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.shipment a {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
+.demand .shipment .bills {
+  color: #365877;
+  font-size: 14px;
+}
+#regions .purchases [data-value='china'],
+#regions .purchases [data-value='chinaTop'] {
+  color: #075c51;
+  background: #e6f4f1;
+}
+#regions .purchases [data-value^='china'].selected {
+  border-color: #1b7b68;
+  background: #d2ede6;
+}
 .sourceQuote {
   background: white;
   border-radius: 6px;

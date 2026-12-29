@@ -2,7 +2,7 @@
 // Only the public application files can enter this cache. Customer data uses POST.
 const root = self.registration.scope
 const prefix = 'sealtech-roller-public:'
-const version = '7'
+const version = '8'
 const bucket = prefix + version
 const files = [
   './',

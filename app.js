@@ -253,6 +253,10 @@ function validate(obj) {
       'moreUrl',
       'signal',
       'signalReason',
+      'tradeKind',
+      'tradeNote',
+      'tradeBills',
+      'tradeUrl',
       'checkedOn',
       'needType',
       'needDate',
@@ -285,7 +289,7 @@ function validate(obj) {
       bad()
     ids.add(r.id)
     if ((r.stage && !stages.includes(r.stage)) || (r.date && !/^\d{4}-\d\d-\d\d$/.test(r.date))) bad()
-    for (const k of ['source', 'contactUrl', 'needSource', 'orderUrl', 'additionalUrl'])
+    for (const k of ['source', 'contactUrl', 'needSource', 'orderUrl', 'additionalUrl', 'tradeUrl'])
       if (r[k] && !url(r[k])) bad()
     if (Object.prototype.hasOwnProperty.call(paths, row.icon) && typeof row.icon === 'string')
       r.icon = row.icon
@@ -327,6 +331,14 @@ function rating(f) {
   if (confirmed && ageDays(f.replyDate) <= 180) return 2
   if (f.signal === 'weak') return 0
   if (f.signal === 'import' && type === 'past' && ageDays(f.needDate) <= 365) return 2
+  if (
+    f.signal === 'pastActive' &&
+    type === 'past' &&
+    f.additionalUrl &&
+    hasChinaSupply(f) &&
+    ageDays(f.checkedOn) <= 365
+  )
+    return 2
   if (f.signal === 'repair' && f.needSource && ageDays(f.checkedOn) <= 365) return 2
   return f.kind === '明确滚轮' || f.signal === 'fit' || f.needSource || confirmed || type === 'expired'
     ? 1
@@ -343,7 +355,7 @@ function ratingWhy(f) {
   if (demand(f) === 'live') return '客户明确询购滚轮，仍在报价期内。'
   if (n === 2 && f.response === 'plan' && ageDays(f.replyDate) <= 180)
     return '近半年对方确认有采购计划，报价时间待定。'
-  if (n < 2 && ['import', 'repair'].includes(f.signal))
+  if (n < 2 && ['import', 'repair', 'pastActive'].includes(f.signal))
     return '最近核对的到货或维修资料已超过一年，先核实近况。'
   if (f.signalReason) return f.signalReason
   if (!n) return '现有业务资料没有明确说明是否使用目标滚轮。'
@@ -363,14 +375,48 @@ function stars(f) {
         '</span>'
     : ''
 }
-const gradeFilters = { two: '两星 · 优先联系', one: '一星 · 业务相关', zero: '未标星' }
+const gradeFilters = {
+  two: '两星 · 优先联系',
+  one: '一星 · 业务相关',
+  zero: '未标星',
+  china: '中国供货记录',
+  chinaTop: '中国供货 · 两星有联系方式',
+}
 const byGrade = { two: 2, one: 1, zero: 0 }
+const tradeLabels = {
+  cnPort: '提单列明中国装运或中国原产',
+  cnSupplier: '中国发货企业 · 装货港待核',
+  other: '印度供货',
+}
+function hasChinaSupply(f) {
+  return ['cnPort', 'cnSupplier'].includes(f.tradeKind) && !!(f.needSource && f.tradeBills && f.tradeUrl)
+}
+function matchesPriority(f, k) {
+  if (k === 'china') return hasChinaSupply(f)
+  if (k === 'chinaTop') return hasChinaSupply(f) && rating(f) === 2 && !!(f.phone || f.email)
+  if (k === 'live') return demand(f) === 'live'
+  return rating(f) === byGrade[k]
+}
+function shipment(f) {
+  if (!f.tradeBills || !Object.hasOwn(tradeLabels, f.tradeKind)) return ''
+  return (
+    '<div class="shipment"><div class="row"><b>' +
+    esc(tradeLabels[f.tradeKind]) +
+    '</b>' +
+    link(f.tradeUrl, f.tradeKind === 'cnSupplier' ? '核对发货企业' : '核对提单') +
+    '</div><p>' +
+    esc(f.tradeNote) +
+    '</p><p class="bills">提单号　' +
+    esc(f.tradeBills) +
+    '</p></div>'
+  )
+}
 function ratingGuide() {
   return (
     '<details class="ratingGuide"><summary>星级怎么算</summary>' +
-    '<p><b>★★ 优先联系</b>　客户近半年确认采购、有可报价的询价，或近一年进口过匹配的滚轮。明确承接钢制后滚轮更换并备有维修材料的，也值得优先问。</p>' +
+    '<p><b>★★ 优先联系</b>　客户近半年确认采购、有可报价的询价，或近一年进口过匹配的滚轮。有较早的滚轮提单，官网仍有对应产品，且曾多次进货或近期仍进口相关配件，也可优先联系。维修商须明确提供换轮，并有备件、具体轮型或维修项目可核对。</p>' +
     '<p><b>★ 业务相关</b>　有产品目录、装配、维修或整箱项目。单有采购邮箱不加星。资料不足、用途不符或对方拒绝时不标星。</p>' +
-    '<p>星级决定联系顺序。“正在询价”另看报价期限。团队在跟进记录里登记答复后，星级随之更新。</p>' +
+    '<p>“中国供货”包括中国装运、原产国为中国或发货企业在中国的提单。收货方可能是代理。星级决定联系顺序。“正在询价”另看报价期限。团队在跟进记录里登记答复后，星级随之更新。</p>' +
     '<div class="demandLinks">' +
     link(
       'https://experts.illinois.edu/en/publications/identifying-key-customers-for-novel-industrial-products/',
@@ -386,6 +432,7 @@ function ratingGuide() {
 }
 
 const demandNames = {
+  stock: '库存记录',
   supplier: '可申请供货',
   live: '正在询价',
   plan: '有采购计划',
@@ -421,7 +468,7 @@ function demand(f) {
   ) {
     return f.needUntil >= today() ? 'live' : 'expired'
   }
-  return f.needSource && ['supplier', 'past', 'package', 'maintenance'].includes(f.needType)
+  return f.needSource && ['supplier', 'past', 'package', 'maintenance', 'stock'].includes(f.needType)
     ? f.needType
     : 'unknown'
 }
@@ -439,6 +486,7 @@ function demandCard(f) {
     past: '有滚轮到货记录，尚未确认下一批采购。',
     package: '项目涉及整箱配套，尚未确认单独外购滚轮。',
     supplier: '可登记供应商资料，当前未见具体采购批次。',
+    stock: '库存数量会变化，补货安排需向采购部确认。',
     maintenance: '需要核对谁负责备件和下一次更换时间。',
     live: '请核对询价原文、图纸和报价截止时间。',
     expired: '已过报价期限，需重新确认采购计划。',
@@ -459,6 +507,7 @@ function demandCard(f) {
     '</p>' +
     (documented && !manual ? '<p>' + esc(hint) + '</p>' : '') +
     (manual ? '<p>客户答复　' + esc([f.replyDate, f.replyText].filter(Boolean).join(' · ')) + '</p>' : '') +
+    shipment(f) +
     (documented
       ? '<p class="finding">' +
         esc(f.needFact) +
@@ -541,6 +590,9 @@ const scope = () =>
             f.contactKind,
             f.updatedBy,
             f.needFact,
+            f.tradeNote,
+            f.tradeBills,
+            hasChinaSupply(f) ? '中国供货' : '',
             f.needPosition,
             f.needExcerpt,
             f.replyText,
@@ -555,8 +607,8 @@ const scope = () =>
           (province === '欧洲' && europe.includes(f.province)) ||
           (province === '北美' && ['美国', '加拿大', '墨西哥'].includes(f.province))) &&
         (!filter ||
-          (Object.hasOwn(byGrade, filter)
-            ? rating(f) === byGrade[filter]
+          (Object.hasOwn(gradeFilters, filter)
+            ? matchesPriority(f, filter)
             : Object.hasOwn(demandNames, filter)
               ? demand(f) === filter
               : filter === 'phone'
@@ -619,7 +671,7 @@ function render() {
       ico('search') +
       '<input aria-label="搜索客户" id="query" type="search" value="' +
       esc(query) +
-      '" placeholder="搜索企业、地区或行业"></label>' +
+      '" placeholder="搜索企业、地区或提单号"></label>' +
       tiny('filters', '筛选客户', 'filter', filter || province || prod ? 'selected' : '') +
       '</div><div id="regions" aria-label="按地区筛选"></div><div id="results"></div></aside><article id="detail" class="card"></article></div>'
     results()
@@ -669,13 +721,20 @@ function results() {
   if (real().length)
     $('regions').innerHTML +=
       '<div class="purchases" aria-label="按采购需求筛选">' +
-      ['two', 'one', 'zero', 'live']
+      ['two', 'one', 'zero', 'live', 'china', 'chinaTop']
         .map((k) =>
           btn(
             'demand',
-            { two: '★★', one: '★', zero: '未标星', live: '正在询价' }[k] +
+            {
+              two: '★★',
+              one: '★',
+              zero: '未标星',
+              live: '正在询价',
+              china: '中国供货',
+              chinaTop: '中国供货 · ★★ 可联系',
+            }[k] +
               ' ' +
-              pool().filter((f) => (k === 'live' ? demand(f) === 'live' : rating(f) === byGrade[k])).length,
+              pool().filter((f) => matchesPriority(f, k)).length,
             '',
             filter === k ? 'selected' : 'plain',
             'title="' +
@@ -743,7 +802,9 @@ function results() {
                   '<span class="needTag ' +
                   demand(f) +
                   '">' +
-                  demandNames[demand(f)] +
+                  (demand(f) === 'past' && hasChinaSupply(f)
+                    ? '中国供货 · ' + (f.needDate || '').slice(0, 4)
+                    : demandNames[demand(f)]) +
                   '</span>') +
               '</span>' +
               (f.star
@@ -828,9 +889,28 @@ function imagePath(id) {
 function photo(f) {
   return f.product
 }
+function contactBlock(f) {
+  return !f.demo
+    ? '<div class="channel"><b>' +
+        esc(f.contactKind || '联系途径') +
+        '</b><span>' +
+        esc(f.channel || '先通过官网核实采购负责人') +
+        '</span>' +
+        link(f.contactUrl, '联系来源') +
+        link(f.moreUrl, '合作入口') +
+        (f.phone || f.email
+          ? '<div class="direct">' +
+            (f.phone ? btn('copyPhone', esc(f.phone), 'copy', 'chip', 'title="复制电话"') : '') +
+            (f.email ? btn('copyEmail', esc(f.email), 'copy', 'chip', 'title="复制邮箱"') : '') +
+            '</div>'
+          : '') +
+        '</div>'
+    : ''
+}
 function overview(f, p) {
   return (
     demandCard(f) +
+    (f.tradeKind ? contactBlock(f) : '') +
     '<div class="insight"><div class="facts"><div class="row"><h3>' +
     (f.demo ? '业务场景' : f.needFact === f.fact ? '产品核对' : '企业业务') +
     '</h3>' +
@@ -857,22 +937,7 @@ function overview(f, p) {
     '" alt="' +
     p.full +
     '"></button></div>' +
-    (!f.demo
-      ? '<div class="channel"><b>' +
-        esc(f.contactKind || '联系途径') +
-        '</b><span>' +
-        esc(f.channel || '先通过官网核实采购负责人') +
-        '</span>' +
-        link(f.contactUrl, '联系来源') +
-        link(f.moreUrl, '合作入口') +
-        (f.phone || f.email
-          ? '<div class="direct">' +
-            (f.phone ? btn('copyPhone', esc(f.phone), 'copy', 'chip', 'title="复制电话"') : '') +
-            (f.email ? btn('copyEmail', esc(f.email), 'copy', 'chip', 'title="复制邮箱"') : '') +
-            '</div>'
-          : '') +
-        '</div>'
-      : '') +
+    (!f.tradeKind ? contactBlock(f) : '') +
     '<div class="question"><h3>' +
     ico('chat', 19) +
     '第一句怎么问</h3><p class="translation">' +
@@ -1566,6 +1631,10 @@ function csv() {
       '联系星级',
       '星级理由',
       '滚轮采购需求',
+      '供货地区判断',
+      '提单号',
+      '发货说明',
+      '供货来源',
       '项目或进口记录',
       '原文日期',
       '原文短摘',
@@ -1605,6 +1674,10 @@ function csv() {
       '★'.repeat(rating(f)),
       ratingWhy(f),
       demandNames[demand(f)],
+      Object.hasOwn(tradeLabels, f.tradeKind) ? tradeLabels[f.tradeKind] : '',
+      f.tradeBills,
+      f.tradeNote,
+      f.tradeUrl,
       f.needFact,
       f.needDate,
       f.needExcerpt,
