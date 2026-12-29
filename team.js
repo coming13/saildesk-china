@@ -1,6 +1,15 @@
 'use strict'
 const apiBase = 'https://saildesk-cn-sync-8c29.qf-cloud-3a4bced7.workers.dev'
+const secondarySite = ''
+const githubSite = 'https://coming13.github.io/saildesk-china/'
 const Team = (() => {
+  const alternate = $('alternative')
+  const onGithub = location.origin === new URL(githubSite).origin
+  alternate.href = onGithub ? (secondarySite || apiBase) + '/' : githubSite
+  alternate.textContent = onGithub ? '打开备用网址' : '打开 GitHub 网址'
+  alternate.hidden=false
+  const endpoints = secondarySite ? [secondarySite + '/api', apiBase] : [apiBase]
+  let preferred = endpoints[0]
   let room = null,
     busy = false,
     timerId,
@@ -40,42 +49,64 @@ const Team = (() => {
     render()
     window.scrollTo(0, 0)
   }
+  // The paths reach the same room. On retry, keep every edit nonce and body unchanged.
   async function request(path, data, session, keepalive = false) {
-    const ctrl = new AbortController(),
-      timer = setTimeout(() => ctrl.abort(), 24000)
-    try {
-      const r = await fetch(apiBase + path, {
-        method: 'POST',
-        mode: 'cors',
-        credentials: 'omit',
-        cache: 'no-store',
-        redirect: 'error',
-        referrerPolicy: 'no-referrer',
-        signal: ctrl.signal,
-        keepalive,
-        headers: {
-          'Content-Type': 'application/json',
-          ...(session ? { Authorization: 'Bearer ' + session.token } : {}),
-        },
-        body: JSON.stringify(data),
-      })
-      const val = await r.json()
-      if (!r.ok && r.status !== 409) throw Object.assign(Error('服务响应异常'), { status: r.status })
-      return val
-    } finally {
-      clearTimeout(timer)
+    const choices = [preferred, ...endpoints.filter((x) => x !== preferred)]
+    const payload = JSON.stringify(data)
+    for (let i = 0; i < choices.length; i++) {
+      const origin = choices[i]
+      const ctrl = new AbortController()
+      const timer = setTimeout(
+        () => ctrl.abort(),
+        i === 0 && choices.length > 1 ? (path === '/login' ? 5500 : 10500) : 18000,
+      )
+      try {
+        const r = await fetch(origin + path, {
+          method: 'POST',
+          mode: 'cors',
+          credentials: 'omit',
+          cache: 'no-store',
+          redirect: 'error',
+          referrerPolicy: 'strict-origin',
+          signal: ctrl.signal,
+          keepalive,
+          headers: {
+            'Content-Type': 'application/json',
+            ...(session ? { Authorization: 'Bearer ' + session.token } : {}),
+          },
+          body: payload,
+        })
+        if (!r.ok && r.status !== 409) throw Object.assign(Error('服务响应异常'), { status: r.status })
+        const val = await r.json()
+        if (
+          !val ||
+          (path === '/login' && typeof val.token !== 'string') ||
+          (path === '/sync' && !Array.isArray(val.rows) && val.error !== 409)
+        )
+          throw Error('服务返回的内容无法识别')
+        preferred = origin
+        return val
+      } catch (error) {
+        if (
+          (error.status && error.status < 500 && ![404, 408].includes(error.status)) ||
+          i === choices.length - 1
+        )
+          throw error
+        if (path === '/login' && !shared) $('signButton').textContent = '正在切换连接…'
+      } finally {
+        clearTimeout(timer)
+      }
     }
   }
   function signError(e) {
-    return e.status === 401
-      ? '团队密码不正确，请核对后重试。'
-      : e.status === 429
-        ? '登录尝试较多，请稍后再试。'
-        : e.status === 503
-          ? '同步服务暂时不可用，请稍后重试。'
-          : e.empty
-            ? '团队名单还未准备好。'
-            : '无法连接同步服务，请检查网络能否访问 workers.dev 后再试。'
+    if (e.status === 401) return '团队密码不正确，请核对后重试。'
+    if (e.status === 429) return '尝试次数较多，请过一分钟再试。'
+    if (e.status === 403) return '当前网址无法登录。请用工作台的正式网址打开。'
+    if (e.status >= 500) return '同步服务暂时没有响应，请稍后重试。'
+    if (e.empty) return '团队名单还未准备好。'
+    if (e.record) return '客户资料未能解密或读取，请刷新页面。原记录未被改动。'
+    if (navigator.onLine === false) return '电脑当前未联网。连上网络后请重新登录。'
+    return '网页已打开，但未连上团队服务。请换网络重试。'
   }
   async function signIn(e) {
     e.preventDefault()
@@ -102,7 +133,12 @@ const Team = (() => {
       do {
         result = await request('/sync', { edits: [], since: session.since }, session)
         for (const row of result.rows) {
-          const f = row.body ? normalize(await TeamCrypto.read(key, row)) : null
+          let f
+          try {
+            f = row.body ? normalize(await TeamCrypto.read(key, row)) : null
+          } catch {
+            throw Object.assign(Error(), { record: true })
+          }
           session.base.set(row.id, { v: row.v, text: asString(f) })
           if (f) items.push(f)
           session.since = row.v
@@ -183,7 +219,7 @@ const Team = (() => {
       if (size + body.length > 1500000 || edits.length === 90) break
       size += body.length
       pack.push(d)
-      edits.push({ id: d.id, base: d.base, body, nonce: crypto.randomUUID() })
+      edits.push({ id: d.id, base: d.base, body, nonce: recordId() })
     }
     return { pack, edits }
   }
@@ -403,5 +439,25 @@ const Team = (() => {
   window.addEventListener('pagehide', () => {
     if (shared) exitSession(true)
   })
+  if (
+    typeof TeamCrypto !== 'undefined' &&
+    window.isSecureContext &&
+    window.crypto?.subtle &&
+    typeof AbortController === 'function' &&
+    typeof $('modal').showModal === 'function' &&
+    typeof render === 'function' &&
+    typeof recordId === 'function' &&
+    typeof products === 'object' &&
+    current
+  ) {
+    $('signButton').disabled = false
+    $('preview').disabled = false
+    $('loadingNotice').hidden = true
+    if (location.protocol === 'https:' && 'serviceWorker' in navigator)
+      navigator.serviceWorker.register('./sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {})
+  } else {
+    $('loadingNotice').textContent =
+      '浏览器未能加载加密登录。请复制完整网址到新版 Edge、Chrome 或 Safari 打开。'
+  }
   return { changed, menu, help, member }
 })()

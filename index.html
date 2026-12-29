@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta name="robots" content="noindex,nofollow">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://saildesk-cn-sync-8c29.qf-cloud-3a4bced7.workers.dev; object-src 'none'; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; worker-src 'self'; connect-src 'self' https://saildesk-cn-sync-8c29.qf-cloud-3a4bced7.workers.dev; object-src 'none'; form-action 'none'; base-uri 'none'">
 <title>远帆获客 · 海外滚轮 | SEALTECH 世科包装</title>
 <link rel="icon" href="logo.svg">
-<link rel="stylesheet" href="style.css?v=4">
+<link rel="stylesheet" href="style.css?v=5">
 </head>
 <body>
 <section id="gate">
@@ -26,9 +26,11 @@
  <p class="hint">登录后自动读取客户资料，无需导入文件。</p>
  <label>团队密码<input type="password" id="pass" autocomplete="current-password" maxlength="160" required placeholder="输入团队密码"></label>
  <label>显示名称 <small>（选填）</small><input type="text" id="member" maxlength="20" placeholder="用于标记谁更新了跟进记录" autocomplete="off"></label>
+ <div id="loadingNotice" role="status">正在加载。如果一直未完成，请刷新，或使用新版 Edge、Chrome 或 Safari 打开。</div>
  <div id="authError" role="alert"></div>
- <button type="submit" class="primary" id="signButton">登录工作台</button>
- <button type="button" class="plain" id="preview">查看匿名示例</button>
+ <button type="submit" class="primary" id="signButton" disabled>登录工作台</button>
+ <div class="gateOptions"><button type="button" class="plain" id="preview" disabled>查看匿名示例</button>
+ <a id="alternative" hidden rel="noopener noreferrer" target="_blank">打开备用网址</a></div>
 </form>
 </div>
 </div>
@@ -58,8 +60,8 @@
 <input type="file" id="file" hidden accept=".json,application/json">
 <div id="toast" role="status"></div>
 <script id="seed" type="application/json">null</script>
-<script src="catalog.js?v=4"></script>
-<script src="secure.js?v=4"></script>
-<script src="app.js?v=4"></script>
-<script src="team.js?v=4"></script>
+<script src="catalog.js?v=5"></script>
+<script src="secure.js?v=5"></script>
+<script src="app.js?v=5"></script>
+<script src="team.js?v=5"></script>
 </body></html>

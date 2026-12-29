@@ -2056,3 +2056,28 @@ dialog #toast {
     padding: 4px 6px;
   }
 }
+
+#loadingNotice {
+  font-size: 15px;
+  color: var(--sub);
+  margin-top: 12px;
+}
+.gateOptions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px 18px;
+  margin-top: 16px;
+}
+.gateOptions button.plain {
+  width: auto;
+  margin: 0;
+  padding: 4px 0;
+}
+.gateOptions a {
+  font-size: 15px;
+  color: var(--blue);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}

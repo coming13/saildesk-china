@@ -5,6 +5,16 @@ const esc = (x) =>
     /[<>"'&]/g,
     (k) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[k],
   )
+function recordId() {
+  if (crypto.randomUUID) return crypto.randomUUID()
+  const b = crypto.getRandomValues(new Uint8Array(16))
+  b[6] = (b[6] & 15) | 64
+  b[8] = (b[8] & 63) | 128
+  return Array.from(
+    b,
+    (v, i) => ([4, 6, 8, 10].includes(i) ? '-' : '') + v.toString(16).padStart(2, '0'),
+  ).join('')
+}
 const paths = {
   roller:
     'M6 4h12c2 0 4 3.6 4 8s-2 8-4 8H6c-2.2 0-4-3.6-4-8s1.8-8 4-8Zm0 0c2.2 0 4 3.6 4 8s-1.8 8-4 8M6 10v4M10 8h9',
@@ -170,7 +180,7 @@ function persist() {
       conflicting = true
       throw Error()
     }
-    const next = crypto.randomUUID()
+    const next = recordId()
     localStorage.setItem(key, JSON.stringify({ ...pack(), rev: next }))
     rev = next
     return true
@@ -203,7 +213,12 @@ function validate(obj) {
     bad()
   const ids = new Set()
   return obj.leads.map((row) => {
-    if (!row || !Object.hasOwn(products, row.product) || typeof row.product !== 'string') bad()
+    if (
+      !row ||
+      !Object.prototype.hasOwnProperty.call(products, row.product) ||
+      typeof row.product !== 'string'
+    )
+      bad()
     const r = { product: row.product, demo: row.demo === true, star: row.star === true }
     for (const k of [
       'id',
@@ -250,7 +265,8 @@ function validate(obj) {
     ids.add(r.id)
     if ((r.stage && !stages.includes(r.stage)) || (r.date && !/^\d{4}-\d\d-\d\d$/.test(r.date))) bad()
     for (const k of ['source', 'contactUrl']) if (r[k] && !url(r[k])) bad()
-    if (Object.hasOwn(paths, row.icon) && typeof row.icon === 'string') r.icon = row.icon
+    if (Object.prototype.hasOwnProperty.call(paths, row.icon) && typeof row.icon === 'string')
+      r.icon = row.icon
     if (['blue', 'green', 'orange', 'cyan', 'violet'].includes(row.color)) r.color = row.color
     r.checks = Array.from({ length: 5 }, (_, i) => row.checks?.[i] === true)
     r.drafts = [...msg, '其他语言'].map((_, i) =>
@@ -1399,7 +1415,7 @@ function saveCustomer(form) {
         return
       list = []
     }
-    activate({ id: 'c' + crypto.randomUUID(), rank: String(9999999999999 - Date.now()) })
+    activate({ id: 'c' + recordId(), rank: String(9999999999999 - Date.now()) })
     list.unshift(current)
   } else {
     if (current.product !== vals.product) {
@@ -1427,7 +1443,7 @@ function saveCustomer(form) {
       ]
         .filter(Boolean)
         .join('\n')
-      ;(current.history ??= []).unshift({ when: today(), text })
+      ;(current.history || (current.history = [])).unshift({ when: today(), text })
       if (vals.ask === current.ask) vals.ask = ''
       if (!stopped(current) && stage(current) !== '暂停跟进' && stage(current) !== '待联系')
         current.stage = '已联系'
@@ -1494,7 +1510,7 @@ document.addEventListener('input', (e) => {
     results()
     detail()
   } else if (el.id === 'draft') {
-    ;(current.drafts ??= [])[format] = el.value
+    ;(current.drafts || (current.drafts = []))[format] = el.value
     persist()
   } else if (el.form?.id === 'quote') {
     current.quote = calc().q
@@ -1568,7 +1584,7 @@ document.addEventListener('change', async (e) => {
     hero()
     document.querySelector('.title .status').outerHTML = status(current)
   } else if (el.dataset.index !== undefined) {
-    ;(current.checks ??= [])[+el.dataset.index] = el.checked
+    ;(current.checks || (current.checks = []))[+el.dataset.index] = el.checked
     persist()
   } else if (el.id === 'target') {
     target = el.value
@@ -1697,7 +1713,7 @@ document.addEventListener('click', (e) => {
     case 'copyDraft':
       return copy($('draft').value)
     case 'restoreDraft':
-      ;(f.drafts ??= [])[format] = null
+      ;(f.drafts || (f.drafts = []))[format] = null
       persist()
       return detail()
     case 'scene':
